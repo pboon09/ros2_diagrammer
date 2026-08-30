@@ -37,12 +37,12 @@ export interface UiState {
 interface DocumentActions {
   replaceDocument: (doc: DiagramDocument) => void;
   mergeDocument: (doc: DiagramDocument, namespacePrefix: string | null) => void;
-  addPackage: (partial?: Partial<Package>) => string;
-  addNode: (partial?: Partial<RosNode>) => string;
+  addPackage: (partial?: Partial<Package>, position?: Vec2) => string;
+  addNode: (partial?: Partial<RosNode>, position?: Vec2) => string;
   addEndpoint: (nodeId: string, role: EndpointRole, partial?: Partial<Endpoint>) => string;
-  addDevice: (partial?: Partial<Device>) => string;
-  addFile: (partial?: Partial<DiagramFile>) => string;
-  addAnnotation: (partial?: Partial<Annotation>) => string;
+  addDevice: (partial?: Partial<Device>, position?: Vec2) => string;
+  addFile: (partial?: Partial<DiagramFile>, position?: Vec2) => string;
+  addAnnotation: (partial?: Partial<Annotation>, position?: Vec2) => string;
   updatePackage: (id: string, patch: Partial<Package>) => void;
   updateNode: (id: string, patch: Partial<RosNode>) => void;
   updateEndpoint: (id: string, patch: Partial<Endpoint>) => void;
@@ -113,7 +113,7 @@ export const useDocumentStore = create<Store>()(
         set({ doc: touch(mergeDocuments(get().doc, prepared, { newId: makeId })) });
       },
 
-      addPackage: (partial) => {
+      addPackage: (partial, position) => {
         const id = makeId("pkg");
         const pkg: Package = {
           id,
@@ -133,11 +133,12 @@ export const useDocumentStore = create<Store>()(
           },
           ...partial,
         };
+        if (position) pkg.visual = { ...pkg.visual, position };
         set((s) => ({ doc: touch({ ...s.doc, packages: [...s.doc.packages, pkg] }) }));
         return id;
       },
 
-      addNode: (partial) => {
+      addNode: (partial, position) => {
         const id = makeId("node");
         const node: RosNode = {
           id,
@@ -157,6 +158,7 @@ export const useDocumentStore = create<Store>()(
           },
           ...partial,
         };
+        if (position) node.visual = { ...node.visual, position };
         set((s) => ({ doc: touch({ ...s.doc, nodes: [...s.doc.nodes, node] }) }));
         return id;
       },
@@ -189,7 +191,7 @@ export const useDocumentStore = create<Store>()(
         return id;
       },
 
-      addDevice: (partial) => {
+      addDevice: (partial, position) => {
         const id = makeId("dev");
         const device: Device = {
           id,
@@ -206,11 +208,12 @@ export const useDocumentStore = create<Store>()(
           },
           ...partial,
         };
+        if (position) device.visual = { ...device.visual, position };
         set((s) => ({ doc: touch({ ...s.doc, devices: [...s.doc.devices, device] }) }));
         return id;
       },
 
-      addFile: (partial) => {
+      addFile: (partial, position) => {
         const id = makeId("file");
         const file: DiagramFile = {
           id,
@@ -225,11 +228,12 @@ export const useDocumentStore = create<Store>()(
           },
           ...partial,
         };
+        if (position) file.visual = { ...file.visual, position };
         set((s) => ({ doc: touch({ ...s.doc, files: [...s.doc.files, file] }) }));
         return id;
       },
 
-      addAnnotation: (partial) => {
+      addAnnotation: (partial, position) => {
         const id = makeId("ann");
         const annotation: Annotation = {
           id,
@@ -252,6 +256,7 @@ export const useDocumentStore = create<Store>()(
           },
           ...partial,
         };
+        if (position) annotation.visual = { ...annotation.visual, position };
         set((s) => ({
           doc: touch({ ...s.doc, annotations: [...s.doc.annotations, annotation] }),
         }));
@@ -437,6 +442,13 @@ export const useDocumentStore = create<Store>()(
     }),
     {
       limit: 120,
+      /**
+       * Untracked sets (saveState, selection) still reach handleSet, so without
+       * this every autosave pushed a duplicate past state and the first Ctrl+Z
+       * after an edit did nothing.
+       */
+      equality: (past: { doc: DiagramDocument }, current: { doc: DiagramDocument }) =>
+        past.doc === current.doc,
       partialize: (state) => {
         const tracked: Record<string, unknown> = {};
         for (const key of trackedKeys) tracked[key] = state[key];
@@ -453,6 +465,32 @@ export const useDocumentStore = create<Store>()(
     },
   ),
 );
+
+/**
+ * One user gesture, one undo step. Compound actions (paste, duplicate,
+ * drag-a-type-onto-canvas) write several times; tracking is paused for the run
+ * and a single past state is pushed afterwards.
+ */
+const HISTORY_LIMIT = 120;
+
+export function transaction<T>(run: () => T): T {
+  const temporalStore = useDocumentStore.temporal;
+  const before = useDocumentStore.getState().doc;
+  temporalStore.getState().pause();
+  try {
+    return run();
+  } finally {
+    temporalStore.getState().resume();
+    const after = useDocumentStore.getState().doc;
+    if (after !== before) {
+      const { pastStates } = temporalStore.getState();
+      temporalStore.setState({
+        pastStates: [...pastStates, { doc: before }].slice(-HISTORY_LIMIT),
+        futureStates: [],
+      });
+    }
+  }
+}
 
 export const overrideKeyFor = overrideKey;
 
