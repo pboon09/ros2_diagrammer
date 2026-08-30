@@ -19,8 +19,12 @@ export function slugify(name: string): string {
   return slug || "untitled";
 }
 
+/** Pages serves the app from a subpath, so every route sits under BASE_URL. */
+const BASE = import.meta.env.BASE_URL.replace(/\/+$/, "");
+
 export function parseRoute(pathname: string): Route {
-  const segment = pathname.replace(/^\/+|\/+$/g, "");
+  const withoutBase = BASE && pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname;
+  const segment = withoutBase.replace(/^\/+|\/+$/g, "");
   if (segment === "") return { kind: "landing" };
   if (segment === "privacy") return { kind: "privacy" };
   return { kind: "design", slug: segment };
@@ -28,10 +32,10 @@ export function parseRoute(pathname: string): Route {
 
 export const routePath = (route: Route): string =>
   route.kind === "landing"
-    ? "/"
+    ? `${BASE}/`
     : route.kind === "privacy"
-      ? "/privacy"
-      : `/${route.slug}`;
+      ? `${BASE}/privacy`
+      : `${BASE}/${route.slug}`;
 
 export function useRoute(): [Route, (next: Route, replace?: boolean) => void] {
   const [route, setRoute] = useState<Route>(() =>

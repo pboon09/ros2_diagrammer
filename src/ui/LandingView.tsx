@@ -55,7 +55,7 @@ export function LandingView({
         >
           <motion.div variants={item} className="w-full">
             <motion.img
-              src="/logo-wide.png"
+              src={`${import.meta.env.BASE_URL}logo-wide.png`}
               alt={strings.appName}
               className="logo-mark"
               whileHover={{ scale: 1.05, y: -3 }}
