@@ -12,24 +12,15 @@ jobs:
       fail-fast: false
       matrix:
         distro: [humble, jazzy, rolling]
-    container:
-      image: ros:${{ matrix.distro }}-ros-core
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install interface packages
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            ros-${{ matrix.distro }}-common-interfaces \
-            ros-${{ matrix.distro }}-nav2-msgs \
-            ros-${{ matrix.distro }}-control-msgs \
-            ros-${{ matrix.distro }}-moveit-msgs \
-            ros-${{ matrix.distro }}-vision-msgs \
-            ros-${{ matrix.distro }}-ackermann-msgs \
-            ros-${{ matrix.distro }}-gazebo-msgs \
-            ros-${{ matrix.distro }}-pcl-msgs \
-            ros-${{ matrix.distro }}-map-msgs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install pyyaml
 
       - name: Build database
         run: python3 tools/build-interface-db.py --distro ${{ matrix.distro }}
@@ -47,7 +38,7 @@ jobs:
           title: "chore(interfaces): refresh ${{ matrix.distro }} database"
           commit-message: "chore(interfaces): refresh ${{ matrix.distro }} database"
           body: |
-            Regenerated from `ros:${{ matrix.distro }}-ros-core`.
-            `sourceHash` covers entries only, so a rebuild with no content
-            change produces no diff and this PR does not open.
+            Regenerated from the rosdistro `${{ matrix.distro }}` distribution
+            manifest. `sourceHash` covers entries only, so a rebuild with no
+            content change produces no diff and this PR does not open.
           add-paths: src/data/interfaces.${{ matrix.distro }}.json
