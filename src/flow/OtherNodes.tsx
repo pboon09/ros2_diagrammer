@@ -1,17 +1,58 @@
 import { memo, useEffect, useState } from "react";
-import { Handle, Position, NodeResizer, type NodeProps } from "@xyflow/react";
+import type { Size } from "../model/types.js";
+import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { db } from "../store/db.js";
-import type { Annotation, DiagramFile, Device, Package } from "../model/types.js";
+import type { Annotation, DiagramFile, Device } from "../model/types.js";
+import { useDocumentStore } from "../store/documentStore.js";
+import { InlineEdit } from "./InlineEdit.tsx";
+import { TransformOverlay } from "./TransformOverlay.tsx";
+import { cssColor } from "../ui/ColorPicker.tsx";
+import { useUiStore } from "../ui/uiStore.js";
 
-const handleStyle = { opacity: 0, width: 8, height: 8 } as const;
+/**
+ * Four sides, each both source and target, so a physical wire can leave or
+ * arrive anywhere. Hidden until the shape is hovered or a connection is live.
+ */
+const SIDES = [
+  { position: Position.Top, id: "t" },
+  { position: Position.Right, id: "r" },
+  { position: Position.Bottom, id: "b" },
+  { position: Position.Left, id: "l" },
+] as const;
 
 function Handles() {
   return (
     <>
-      <Handle type="target" position={Position.Left} id="in" style={handleStyle} />
-      <Handle type="source" position={Position.Right} id="out" style={handleStyle} />
+      {SIDES.map(({ position, id }) => (
+        <span key={id}>
+          <Handle
+            type="target"
+            position={position}
+            id={`${id}-in`}
+            className="shape-handle"
+            data-export-ignore
+          />
+          <Handle
+            type="source"
+            position={position}
+            id={`${id}-out`}
+            className="shape-handle"
+            data-export-ignore
+          />
+        </span>
+      ))}
     </>
   );
+}
+
+/** Live gesture state: the shape follows the pointer, the store hears on release. */
+function useTransformPreview(size: Size, rotation = 0) {
+  const [preview, setPreview] = useState<{ size?: Size; rotation?: number } | null>(null);
+  return {
+    size: preview?.size ?? size,
+    rotation: preview?.rotation ?? rotation,
+    onPreview: setPreview,
+  };
 }
 
 /** Blob URLs are created per mount and revoked on unmount. */
@@ -35,56 +76,36 @@ function useAssetUrl(assetId: string | null) {
   return url;
 }
 
-export const PackageFrameNode = memo(({ data, selected }: NodeProps) => {
-  const pkg = (data as { pkg: Package }).pkg;
-  const isInterface = pkg.kind === "interface";
-  return (
-    <div
-      style={{
-        width: pkg.visual.size.width,
-        height: pkg.visual.size.height,
-        border: `1.5px ${isInterface ? "dashed" : "solid"} ${pkg.visual.color}`,
-        borderRadius: 10,
-        background: `color-mix(in srgb, ${pkg.visual.color} 5%, transparent)`,
-        boxShadow: selected ? `0 0 0 2px ${pkg.visual.color}` : "none",
-      }}
-    >
-      <NodeResizer isVisible={!!selected} minWidth={200} minHeight={140} color={pkg.visual.color} />
-      <div className="flex items-center gap-2 px-3 py-1.5">
-        <span className="mono text-[12px] font-bold" style={{ color: pkg.visual.color }}>
-          {pkg.name}
-        </span>
-        {isInterface && (
-          <span className="text-[10px] uppercase tracking-wide" style={{ color: pkg.visual.color }}>
-            interface
-          </span>
-        )}
-        {pkg.namespace && (
-          <span
-            className="mono text-[10px] px-1.5 rounded"
-            style={{ background: "var(--surface-2)", color: "var(--text-muted)" }}
-          >
-            {pkg.namespace}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-});
-
 export const DeviceNode = memo(({ data, selected }: NodeProps) => {
   const device = (data as { device: Device }).device;
   const url = useAssetUrl(device.imageAssetId);
-  const { size, frameStyle, showLabel, labelPosition } = device.visual;
+  const { frameStyle, showLabel, labelPosition } = device.visual;
+  const live = useTransformPreview(device.visual.size);
+  const size = live.size;
   const label = showLabel ? (
-    <div className="mono text-[11px] text-center" style={{ color: "var(--text-muted)" }}>
-      {device.name}
-    </div>
+    <InlineEdit
+      className="text-[13px] text-center"
+      style={{ color: "var(--text-muted)" }}
+      elementId={device.id}
+      value={device.name}
+      onCommit={(name) => useDocumentStore.getState().updateDevice(device.id, { name })}
+    />
   ) : null;
 
   return (
     <div style={{ width: size.width }}>
-      <NodeResizer isVisible={!!selected} minWidth={48} minHeight={48} keepAspectRatio />
+      <TransformOverlay
+        selected={!!selected}
+        minWidth={48}
+        minHeight={48}
+        keepAspectRatio
+        onPreview={live.onPreview}
+        onResizeEnd={(size) =>
+          useDocumentStore
+            .getState()
+            .updateDevice(device.id, { visual: { ...device.visual, size } })
+        }
+      />
       {labelPosition === "above" && label}
       <div
         className="flex items-center justify-center"
@@ -105,7 +126,7 @@ export const DeviceNode = memo(({ data, selected }: NodeProps) => {
             style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
           />
         ) : (
-          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+          <span className="text-[13px]" style={{ color: "var(--text-muted)" }}>
             {device.category}
           </span>
         )}
@@ -119,26 +140,41 @@ export const DeviceNode = memo(({ data, selected }: NodeProps) => {
 
 export const FileNode = memo(({ data, selected }: NodeProps) => {
   const file = (data as { file: DiagramFile }).file;
+  const live = useTransformPreview(file.visual.size);
   return (
     <div
-      className="px-2 py-1.5"
+      className="px-2 py-1.5 flex flex-col items-center justify-center"
       style={{
-        width: file.visual.size.width,
-        minHeight: file.visual.size.height,
-        border: `1px ${file.visual.borderStyle} ${file.visual.color}`,
+        width: live.size.width,
+        height: live.size.height,
+        border: `1px ${file.visual.borderStyle} ${cssColor(file.visual.color)}`,
         borderRadius: 6,
         background: "var(--surface)",
         outline: selected ? "2px solid var(--accent)" : "none",
       }}
     >
-      <div className="flex items-center gap-1.5">
+      <TransformOverlay
+        selected={!!selected}
+        minWidth={120}
+        minHeight={48}
+        onPreview={live.onPreview}
+        onResizeEnd={(size) =>
+          useDocumentStore.getState().updateFile(file.id, { visual: { ...file.visual, size } })
+        }
+      />
+      <div className="flex items-center justify-center gap-1.5 w-full">
         <span
-          className="text-[9px] uppercase px-1 rounded"
-          style={{ background: file.visual.color, color: "#fff" }}
+          className="badge"
+          style={{ background: cssColor(file.visual.color) }}
         >
           {file.fileType}
         </span>
-        <span className="mono text-[11px]">{file.name}</span>
+        <InlineEdit
+          className="text-[13px] truncate"
+          elementId={file.id}
+          value={file.name}
+          onCommit={(name) => useDocumentStore.getState().updateFile(file.id, { name })}
+        />
       </div>
       <Handles />
     </div>
@@ -149,36 +185,90 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
   const annotation = (data as { annotation: Annotation }).annotation;
   const v = annotation.visual;
   const url = useAssetUrl(annotation.imageAssetId);
+  const live = useTransformPreview(v.size, v.rotation);
+  const verticalAlign = useUiStore((s) => s.verticalAlign[annotation.id]);
   const base = {
-    width: v.size.width,
-    minHeight: v.size.height,
-    transform: `rotate(${v.rotation}deg)`,
+    width: live.size.width,
+    minHeight: live.size.height,
+    transform: `rotate(${live.rotation}deg)`,
     outline: selected ? "2px solid var(--accent)" : "none",
   } as const;
 
+  const setVisual = (patch: Partial<Annotation["visual"]>) =>
+    useDocumentStore.getState().updateAnnotation(annotation.id, {
+      visual: { ...v, ...patch },
+    });
+
+  const overlay = (minWidth: number, minHeight: number, keepAspectRatio?: boolean) => (
+    <TransformOverlay
+      selected={!!selected}
+      minWidth={minWidth}
+      minHeight={minHeight}
+      {...(keepAspectRatio ? { keepAspectRatio: true } : {})}
+      onPreview={live.onPreview}
+      onResizeEnd={(size) => setVisual({ size })}
+      rotation={live.rotation}
+      onRotate={(rotation) => setVisual({ rotation })}
+    />
+  );
+
+  // Resizing a text box scales its type with it, rather than reflowing the box.
+  const scaleText = (size: { width: number; height: number }) =>
+    setVisual({
+      size,
+      fontSize: Math.max(
+        8,
+        Math.round(v.fontSize * (size.height / Math.max(1, v.size.height))),
+      ),
+    });
+
   if (annotation.kind === "text") {
+    // Vertically centred by default, which is what a drawn text box looks like.
+    const vertical = verticalAlign ?? "middle";
     return (
       <div
         style={{
           ...base,
-          color: v.color,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent:
+            vertical === "top" ? "flex-start" : vertical === "bottom" ? "flex-end" : "center",
+          height: live.size.height,
+          color: cssColor(v.color),
           fontSize: v.fontSize,
           fontWeight: v.fontWeight,
+          fontStyle: v.fontStyle ?? "normal",
+          textDecoration: v.textDecoration ?? "none",
           textAlign: v.align,
         }}
       >
-        {annotation.text}
+        <TransformOverlay
+          selected={!!selected}
+          minWidth={60}
+          minHeight={20}
+          onPreview={live.onPreview}
+          onResizeEnd={scaleText}
+          rotation={live.rotation}
+          onRotate={(rotation) => setVisual({ rotation })}
+        />
+        <InlineEdit
+          elementId={annotation.id}
+          value={annotation.text}
+          onCommit={(text) =>
+            useDocumentStore.getState().updateAnnotation(annotation.id, { text })
+          }
+        />
       </div>
     );
   }
   if (annotation.kind === "image") {
     return (
       <div style={base}>
-        <NodeResizer isVisible={!!selected} minWidth={40} minHeight={40} keepAspectRatio />
+        {overlay(40, 40, true)}
         {url ? (
           <img src={url} alt={annotation.text} style={{ width: "100%", height: "auto" }} />
         ) : (
-          <div className="inset text-[11px] p-2">no image</div>
+          <div className="inset text-[13px] p-2">no image</div>
         )}
       </div>
     );
@@ -187,13 +277,17 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
     <div
       style={{
         ...base,
-        height: v.size.height,
-        background: v.fill,
-        border: v.borderStyle === "none" ? "none" : `1px ${v.borderStyle} ${v.borderColor}`,
+        height: live.size.height,
+        background: cssColor(v.fill),
+        border:
+          v.borderStyle === "none"
+            ? "none"
+            : `1px ${v.borderStyle} ${cssColor(v.borderColor)}`,
         borderRadius: v.borderRadius,
       }}
     >
-      <NodeResizer isVisible={!!selected} minWidth={60} minHeight={40} />
+      {overlay(60, 40)}
+      <Handles />
     </div>
   );
 });

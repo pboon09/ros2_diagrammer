@@ -8,6 +8,7 @@ import {
   useReactFlow,
   type EdgeProps,
 } from "@xyflow/react";
+import { cssColor } from "../ui/ColorPicker.tsx";
 import type { EdgeShape, EdgeVisual, Vec2 } from "../model/types.js";
 
 export interface DiagramEdgeData extends Record<string, unknown> {
@@ -80,7 +81,7 @@ function DiagramEdgeImpl(props: EdgeProps) {
     }
   }
 
-  const color = visual.color ?? "var(--text-muted)";
+  const color = cssColor(visual.color ?? "token:text-muted");
   const insertWaypoint = (event: React.MouseEvent) => {
     if (!data) return;
     event.stopPropagation();

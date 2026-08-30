@@ -1,11 +1,12 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  applyNodeChanges,
   Background,
   BackgroundVariant,
-  Controls,
   MarkerType,
   MiniMap,
   ReactFlow,
+  useReactFlow,
   type Edge,
   type Node,
   type NodeChange,
@@ -14,41 +15,36 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { computeDerivedEdges } from "../model/autoConnect.js";
-import type { EndpointRole, Vec2 } from "../model/types.js";
-import { overrideKey } from "../model/types.js";
+import type { Endpoint, EndpointRole, Vec2 } from "../model/types.js";
+import { isEmptyDocument } from "../store/emptyDocument.js";
 import { useDocumentStore } from "../store/documentStore.js";
+import { duplicateElements } from "../ui/clipboard.js";
+import { placeAt } from "../ui/placement.js";
+import { useUiStore, type MenuTarget } from "../ui/uiStore.js";
 import { DiagramEdge } from "./DiagramEdge.tsx";
 import { NodeCardNode, type NodeCardData } from "./NodeCardNode.tsx";
-import {
-  AnnotationNode,
-  DeviceNode,
-  FileNode,
-  PackageFrameNode,
-} from "./OtherNodes.tsx";
+import { AnnotationNode, DeviceNode, FileNode } from "./OtherNodes.tsx";
 import { roleColor } from "./roles.js";
 
 const nodeTypes = {
   rosNode: NodeCardNode,
-  packageFrame: PackageFrameNode,
   device: DeviceNode,
   file: FileNode,
   annotation: AnnotationNode,
 };
 const edgeTypes = { diagram: DiagramEdge };
 
+/** Rail and inspector float over the canvas, so a plain fitView hides content behind them. */
+const RAIL_WIDTH = 48;
+const INSPECTOR_WIDTH = 280;
+
 export interface CanvasProps {
-  hiddenIds: Set<string>;
-  isolatedName: string | null;
   onAddEndpoint: (nodeId: string, role: EndpointRole) => void;
   onSelectEndpoint: (endpointId: string) => void;
+  inspectorOpen: boolean;
 }
 
-export function Canvas({
-  hiddenIds,
-  isolatedName,
-  onAddEndpoint,
-  onSelectEndpoint,
-}: CanvasProps) {
+export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: CanvasProps) {
   const doc = useDocumentStore((s) => s.doc);
   const selection = useDocumentStore((s) => s.selection);
   const setSelection = useDocumentStore((s) => s.setSelection);
@@ -56,9 +52,53 @@ export function Canvas({
   const setEdgeOverride = useDocumentStore((s) => s.setEdgeOverride);
   const addManualConnection = useDocumentStore((s) => s.addManualConnection);
 
-  const dragOrigin = useRef<{ id: string; start: Vec2; members: string[] } | null>(null);
+  const hiddenIds = useUiStore((s) => s.hiddenIds);
+  const isolatedName = useUiStore((s) => s.isolatedName);
+  const showMinimap = useUiStore((s) => s.showMinimap);
+  const locked = useUiStore((s) => s.locked);
+  const groups = useUiStore((s) => s.groups);
 
-  const derived = useMemo(() => computeDerivedEdges(doc), [doc]);
+  const { screenToFlowPosition, getViewport, setViewport, fitView } = useReactFlow();
+  const dragOrigin = useRef<{
+    id: string;
+    start: Vec2;
+    members: string[];
+    moved: boolean;
+  } | null>(null);
+  const docRef = useRef(doc);
+  docRef.current = doc;
+
+  /**
+   * computeDerivedEdges reads no position, but moveElements rebuilds every array,
+   * so keying the memo on `doc` recomputed the whole pairing on each drag stop.
+   */
+  const topologyKey = useMemo(
+    () =>
+      JSON.stringify([
+        doc.endpoints.map((e) => [e.id, e.nodeId, e.role, e.name, e.nameScope, e.interface]),
+        doc.nodes.map((n) => [n.id, n.nodeName, n.namespaceOverride, n.packageId]),
+        doc.packages.map((p) => [p.id, p.namespace]),
+        doc.settings.autoConnectRequiresTypeMatch,
+      ]),
+    [doc.endpoints, doc.nodes, doc.packages, doc.settings.autoConnectRequiresTypeMatch],
+  );
+
+  const derived = useMemo(
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- topologyKey covers every field the pairing reads
+    () => computeDerivedEdges(docRef.current),
+    [topologyKey],
+  );
+
+  // Opt-in because the check costs exactly the work the memo exists to avoid,
+  // which would poison a profiler session: open the editor with ?assert-edges.
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has("assert-edges")) {
+    const fresh = computeDerivedEdges(doc).length;
+    if (fresh !== derived.length) {
+      console.error(
+        `topologyKey is missing a field: memoized ${derived.length} edges, fresh ${fresh}`,
+      );
+    }
+  }
 
   const mismatched = useMemo(() => {
     const ids = new Set<string>();
@@ -103,92 +143,138 @@ export function Canvas({
     [doc.packages],
   );
 
-  const nodes: Node[] = useMemo(() => {
-    const dimmed = (id: string) =>
-      isolatedNodeIds && !isolatedNodeIds.has(id)
-        ? { style: { opacity: 0.18 } }
-        : {};
+  /** One pass instead of a filter per card, which was O(nodes × endpoints). */
+  const endpointsByNode = useMemo(() => {
+    const map = new Map<string, Endpoint[]>();
+    for (const endpoint of doc.endpoints) {
+      const list = map.get(endpoint.nodeId);
+      if (list) list.push(endpoint);
+      else map.set(endpoint.nodeId, [endpoint]);
+    }
+    return map;
+  }, [doc.endpoints]);
 
-    const frames: Node[] = doc.packages
-      .filter((p) => p.visual.showFrame && !hiddenIds.has(p.id))
-      .map((pkg) => ({
-        id: pkg.id,
-        type: "packageFrame",
-        position: pkg.visual.position,
-        data: { pkg },
-        selected: selection.includes(pkg.id),
-        // A frame is an ordinary node behind the cards, never a React Flow parent.
-        zIndex: -1,
-        ...dimmed(pkg.id),
-      }));
+  const dimmed = useCallback(
+    (id: string) =>
+      isolatedNodeIds && !isolatedNodeIds.has(id) ? { style: { opacity: 0.18 } } : {},
+    [isolatedNodeIds],
+  );
 
-    const cards: Node[] = doc.nodes
-      .filter((n) => !hiddenIds.has(n.id))
-      .map((node) => {
-        const data: NodeCardData = {
-          node,
-          pkg: node.packageId ? (packagesById.get(node.packageId) ?? null) : null,
-          endpoints: doc.endpoints.filter((e) => e.nodeId === node.id),
-          showPrefix: doc.settings.showInterfacePackagePrefix,
-          resolvedNames: doc.settings.topicNameDisplay === "resolved",
-          mismatchedEndpointIds: mismatched,
-          unconnectedEndpointIds: unconnected,
-          onAddEndpoint,
-          onSelectEndpoint,
-        };
-        return {
-          id: node.id,
-          type: "rosNode",
-          position: node.visual.position,
-          data: data as unknown as Record<string, unknown>,
-          selected: selection.includes(node.id),
-          ...dimmed(node.id),
-        };
-      });
+  // Split per collection: editing an annotation must not rebuild every node card.
+  const cards: Node[] = useMemo(
+    () =>
+      doc.nodes
+        .filter((n) => !hiddenIds.has(n.id))
+        .map((node) => {
+          const data: NodeCardData = {
+            node,
+            pkg: node.packageId ? (packagesById.get(node.packageId) ?? null) : null,
+            endpoints: endpointsByNode.get(node.id) ?? [],
+            showPrefix: doc.settings.showInterfacePackagePrefix,
+            resolvedNames: doc.settings.topicNameDisplay === "resolved",
+            mismatchedEndpointIds: mismatched,
+            unconnectedEndpointIds: unconnected,
+            onAddEndpoint,
+            onSelectEndpoint,
+          };
+          return {
+            id: node.id,
+            type: "rosNode",
+            position: node.visual.position,
+            data: data as unknown as Record<string, unknown>,
+            selected: selection.includes(node.id),
+            ...dimmed(node.id),
+          };
+        }),
+    [
+      doc.nodes,
+      doc.settings.showInterfacePackagePrefix,
+      doc.settings.topicNameDisplay,
+      hiddenIds,
+      selection,
+      packagesById,
+      endpointsByNode,
+      mismatched,
+      unconnected,
+      dimmed,
+      onAddEndpoint,
+      onSelectEndpoint,
+    ],
+  );
 
-    const devices: Node[] = doc.devices
-      .filter((d) => !hiddenIds.has(d.id))
-      .map((device) => ({
-        id: device.id,
-        type: "device",
-        position: device.visual.position,
-        data: { device },
-        selected: selection.includes(device.id),
-      }));
+  const devices: Node[] = useMemo(
+    () =>
+      doc.devices
+        .filter((d) => !hiddenIds.has(d.id))
+        .map((device) => ({
+          id: device.id,
+          type: "device",
+          position: device.visual.position,
+          data: { device },
+          selected: selection.includes(device.id),
+        })),
+    [doc.devices, hiddenIds, selection],
+  );
 
-    const files: Node[] = doc.files
-      .filter((f) => !hiddenIds.has(f.id))
-      .map((file) => ({
-        id: file.id,
-        type: "file",
-        position: file.visual.position,
-        data: { file },
-        selected: selection.includes(file.id),
-      }));
+  const files: Node[] = useMemo(
+    () =>
+      doc.files
+        .filter((f) => !hiddenIds.has(f.id))
+        .map((file) => ({
+          id: file.id,
+          type: "file",
+          position: file.visual.position,
+          data: { file },
+          selected: selection.includes(file.id),
+        })),
+    [doc.files, hiddenIds, selection],
+  );
 
-    const annotations: Node[] = doc.annotations
-      .filter((a) => !hiddenIds.has(a.id))
-      .map((annotation) => ({
-        id: annotation.id,
-        type: "annotation",
-        position: annotation.visual.position,
-        data: { annotation },
-        selected: selection.includes(annotation.id),
-        zIndex: annotation.visual.zIndex,
-      }));
+  const annotations: Node[] = useMemo(
+    () =>
+      doc.annotations
+        .filter((a) => !hiddenIds.has(a.id))
+        .map((annotation) => ({
+          id: annotation.id,
+          type: "annotation",
+          position: annotation.visual.position,
+          data: { annotation },
+          selected: selection.includes(annotation.id),
+          zIndex: annotation.visual.zIndex,
+        })),
+    [doc.annotations, hiddenIds, selection],
+  );
 
-    return [...frames, ...annotations, ...devices, ...files, ...cards];
-  }, [
-    doc,
-    hiddenIds,
-    selection,
-    packagesById,
-    mismatched,
-    unconnected,
-    isolatedNodeIds,
-    onAddEndpoint,
-    onSelectEndpoint,
-  ]);
+  const derivedNodesRaw: Node[] = useMemo(
+    () => [...annotations, ...devices, ...files, ...cards],
+    [annotations, devices, files, cards],
+  );
+
+  // A locked element refuses the marquee, the drag and the resize.
+  const derivedNodes: Node[] = useMemo(
+    () =>
+      locked.length === 0
+        ? derivedNodesRaw
+        : derivedNodesRaw.map((node) =>
+            locked.includes(node.id)
+              ? { ...node, draggable: false, selectable: false, className: "is-locked" }
+              : node,
+          ),
+    [derivedNodesRaw, locked],
+  );
+
+  /**
+   * React Flow is controlled, so a drag can only be seen if the array it renders
+   * changes mid-gesture. Local state carries the in-flight positions; the store
+   * is written once on drag stop, which keeps the whole drag one undo step.
+   */
+  const [nodes, setNodes] = useState<Node[]>(derivedNodes);
+  useEffect(() => setNodes(derivedNodes), [derivedNodes]);
+
+  // StrictMode double-invokes state updaters, so the drag-stop commit reads the
+  // in-flight positions from this mirror instead of from inside an updater.
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
 
   const onWaypointsChange = useCallback(
     (key: string, waypoints: Vec2[]) => setEdgeOverride(key, { waypoints }),
@@ -243,23 +329,25 @@ export function Canvas({
       }));
 
     return [...derivedEdges, ...manualEdges];
-  }, [derived, doc.edgeOverrides, doc.connections, doc.settings.defaultEdgeShape, hiddenIds, onWaypointsChange]);
+  }, [
+    derived,
+    doc.edgeOverrides,
+    doc.connections,
+    doc.settings.defaultEdgeShape,
+    hiddenIds,
+    onWaypointsChange,
+  ]);
 
   const onNodesChange = useCallback(
-    (changes: NodeChange[]) => {
-      const moves: { id: string; position: Vec2 }[] = [];
-      for (const change of changes) {
-        if (change.type === "position" && change.position && change.dragging === false) {
-          moves.push({ id: change.id, position: change.position });
-        }
-      }
-      if (moves.length) moveElements(moves);
-    },
-    [moveElements],
+    (changes: NodeChange[]) => setNodes((current) => applyNodeChanges(changes, current)),
+    [],
   );
 
+  const altDrag = useRef(false);
+
   const onNodeDragStart = useCallback(
-    (_: unknown, node: Node) => {
+    (event: MouseEvent | TouchEvent, node: Node) => {
+      altDrag.current = "altKey" in event && event.altKey;
       const pkg = doc.packages.find((p) => p.id === node.id);
       if (!pkg) {
         dragOrigin.current = null;
@@ -271,37 +359,93 @@ export function Canvas({
         id: pkg.id,
         start: { ...pkg.visual.position },
         members: doc.nodes.filter((n) => n.packageId === pkg.id).map((n) => n.id),
+        moved: false,
       };
     },
     [doc.packages, doc.nodes],
   );
 
   const onNodeDrag = useCallback(
-    (_: unknown, node: Node) => {
+    (_: unknown, node: Node, dragged: Node[]) => {
+      // Group members that React Flow does not know about follow the delta.
+      const ui = useUiStore.getState();
+      const groupMembers = ui.membersOf(node.id).filter((id) => id !== node.id);
+      if (groupMembers.length && !dragged.some((d) => groupMembers.includes(d.id))) {
+        const previous = nodesRef.current.find((n) => n.id === node.id);
+        if (previous) {
+          const dx = node.position.x - previous.position.x;
+          const dy = node.position.y - previous.position.y;
+          if (dx || dy) {
+            const set = new Set(groupMembers);
+            setNodes((current) =>
+              current.map((c) =>
+                set.has(c.id)
+                  ? { ...c, position: { x: c.position.x + dx, y: c.position.y + dy } }
+                  : c,
+              ),
+            );
+          }
+        }
+      }
       const origin = dragOrigin.current;
       if (!origin || origin.id !== node.id || origin.members.length === 0) return;
       const dx = node.position.x - origin.start.x;
       const dy = node.position.y - origin.start.y;
       if (dx === 0 && dy === 0) return;
-      const moves = origin.members
-        .map((id) => doc.nodes.find((n) => n.id === id))
-        .filter(Boolean)
-        .map((member) => ({
-          id: member!.id,
-          position: {
-            x: member!.visual.position.x + dx,
-            y: member!.visual.position.y + dy,
-          },
-        }));
-      moveElements([{ id: node.id, position: node.position }, ...moves]);
+      const members = new Set(origin.members);
+      // Members follow the frame in local state; the store hears about it once,
+      // on drag stop, so the group move stays a single undo step.
+      setNodes((current) =>
+        current.map((candidate) =>
+          members.has(candidate.id)
+            ? {
+                ...candidate,
+                position: {
+                  x: candidate.position.x + dx,
+                  y: candidate.position.y + dy,
+                },
+              }
+            : candidate,
+        ),
+      );
       origin.start = { ...node.position };
+      origin.moved = true;
     },
-    [doc.nodes, moveElements],
+    [],
   );
 
-  const onNodeDragStop = useCallback(() => {
-    dragOrigin.current = null;
-  }, []);
+  const onNodeDragStop = useCallback(
+    (_: unknown, __: Node, dragged: Node[]) => {
+      const origin = dragOrigin.current;
+      dragOrigin.current = null;
+      const ids = new Set(dragged.map((n) => n.id));
+      for (const id of [...ids]) {
+        for (const member of useUiStore.getState().membersOf(id)) ids.add(member);
+      }
+      // A frame drag carries its package members, which React Flow does not
+      // list in `dragged` because it never knew they were a group.
+      if (origin?.moved) for (const id of origin.members) ids.add(id);
+      const moves = nodesRef.current
+        .filter((node) => ids.has(node.id))
+        .map((node) => ({
+          id: node.id,
+          position: { x: Math.round(node.position.x), y: Math.round(node.position.y) },
+        }));
+      if (!moves.length) return;
+      if (altDrag.current) {
+        // Alt-drag leaves the original where it was and drops a copy here.
+        altDrag.current = false;
+        const created = duplicateElements(moves.map((m) => m.id));
+        moveElements(
+          created.map((id, index) => ({ id, position: moves[index]!.position })),
+        );
+        setNodes(derivedNodes);
+        return;
+      }
+      moveElements(moves);
+    },
+    [moveElements],
+  );
 
   /** React Flow fires this on every render, so only a real change may reach the store. */
   const onSelectionChange = useCallback(
@@ -331,6 +475,113 @@ export function Canvas({
     [doc.endpoints, addManualConnection],
   );
 
+  const armedTool = useUiStore((s) => s.armedTool);
+  const [connecting, setConnecting] = useState(false);
+
+  const onPaneClick = useCallback(() => {
+    const ui = useUiStore.getState();
+    if (ui.contextMenu) ui.closeMenu();
+  }, []);
+
+  /** Press-drag-release on the pane while a tool is armed draws the new shape. */
+  const [draft, setDraft] = useState<{ x: number; y: number; w: number; h: number } | null>(
+    null,
+  );
+
+  const onPaneMouseDown = useCallback(
+    (event: React.PointerEvent) => {
+      const ui = useUiStore.getState();
+      if (!ui.armedTool || event.button !== 0) return;
+      if (!(event.target as HTMLElement).classList.contains("react-flow__pane")) return;
+      event.preventDefault();
+
+      // A card's height comes from its endpoints, so there is nothing to drag
+      // out: the node tool places on the press and never draws a rectangle.
+      if (ui.armedTool === "node") {
+        placeAt("node", screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+        if (!ui.stickyTool) ui.disarm();
+        return;
+      }
+      const origin = { x: event.clientX, y: event.clientY };
+      let last = origin;
+
+      const move = (e: PointerEvent) => {
+        last = { x: e.clientX, y: e.clientY };
+        setDraft({
+          x: Math.min(origin.x, last.x),
+          y: Math.min(origin.y, last.y),
+          w: Math.abs(last.x - origin.x),
+          h: Math.abs(last.y - origin.y),
+        });
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        setDraft(null);
+        const topLeft = screenToFlowPosition({
+          x: Math.min(origin.x, last.x),
+          y: Math.min(origin.y, last.y),
+        });
+        const bottomRight = screenToFlowPosition({
+          x: Math.max(origin.x, last.x),
+          y: Math.max(origin.y, last.y),
+        });
+        // No auto-select: a second set() inside the 500 ms undo window would
+        // replace the pushed past state and make the first Ctrl+Z a no-op.
+        placeAt(ui.armedTool!, topLeft, {
+          width: Math.round(bottomRight.x - topLeft.x),
+          height: Math.round(bottomRight.y - topLeft.y),
+        });
+        if (!useUiStore.getState().stickyTool) useUiStore.getState().disarm();
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    },
+    [screenToFlowPosition],
+  );
+
+  const onPaneMouseMove = useCallback(
+    (event: React.MouseEvent) => {
+      useUiStore
+        .getState()
+        .setCursor(screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+    },
+    [screenToFlowPosition],
+  );
+
+  const openMenu = useCallback(
+    (event: React.MouseEvent, target: MenuTarget) => {
+      event.preventDefault();
+      useUiStore.getState().openMenu({
+        x: event.clientX,
+        y: event.clientY,
+        target,
+        flowPosition: screenToFlowPosition({ x: event.clientX, y: event.clientY }),
+      });
+    },
+    [screenToFlowPosition],
+  );
+
+  /** Fit once, then push the viewport clear of the floating rail and inspector. */
+  useEffect(() => {
+    // An empty document has no bounds to fit, and fitView would jump to maxZoom.
+    if (isEmptyDocument(docRef.current)) {
+      setViewport({ x: RAIL_WIDTH + 24, y: 24, zoom: 1 });
+      return;
+    }
+    fitView({ padding: 0.2, maxZoom: 1.5 });
+    const viewport = getViewport();
+    setViewport({
+      ...viewport,
+      x:
+        viewport.x +
+        RAIL_WIDTH / viewport.zoom -
+        (inspectorOpen ? INSPECTOR_WIDTH / viewport.zoom : 0),
+    });
+    // Deliberately first mount only: refitting on selection would fight the user.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <ReactFlow
       nodes={nodes}
@@ -343,17 +594,47 @@ export function Canvas({
       onNodeDragStop={onNodeDragStop}
       onConnect={onConnect}
       onSelectionChange={onSelectionChange}
+      onPaneClick={onPaneClick}
+      onPointerDown={onPaneMouseDown}
+      onPaneMouseMove={onPaneMouseMove}
+      onPaneContextMenu={(event) => openMenu(event as React.MouseEvent, { kind: "pane" })}
+      onNodeContextMenu={(event, node) => openMenu(event, { kind: "node", id: node.id })}
+      onEdgeContextMenu={(event, edge) => openMenu(event, { kind: "edge", id: edge.id })}
+      onMove={() => useUiStore.getState().closeMenu()}
+      onConnectStart={() => setConnecting(true)}
+      onConnectEnd={() => setConnecting(false)}
+      className={`${armedTool ? "cursor-crosshair" : ""}${connecting ? " connecting" : ""}`.trim() || undefined}
+      // An armed tool owns the drag: React Flow must not pan underneath it.
+      panOnDrag={!armedTool}
+      nodesDraggable={!armedTool}
       snapToGrid={doc.settings.snapToGrid}
       snapGrid={[doc.settings.gridSize, doc.settings.gridSize]}
       minZoom={0.1}
       maxZoom={4}
-      fitView
       proOptions={{ hideAttribution: true }}
       style={{ background: "var(--bg-canvas)" }}
     >
       <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="var(--dot)" />
-      <MiniMap pannable zoomable style={{ background: "var(--surface-2)" }} />
-      <Controls />
+      {draft && (
+        <div
+          className="placement-ghost"
+          data-export-ignore
+          style={{ left: draft.x, top: draft.y, width: draft.w, height: draft.h }}
+        />
+      )}
+      {showMinimap && (
+        <MiniMap
+          pannable
+          zoomable
+          position="bottom-right"
+          style={{
+            background: "var(--surface-2)",
+            right: inspectorOpen ? INSPECTOR_WIDTH + 16 : 16,
+            bottom: 40,
+            transition: "right 200ms cubic-bezier(0.2, 0, 0, 1)",
+          }}
+        />
+      )}
     </ReactFlow>
   );
 }

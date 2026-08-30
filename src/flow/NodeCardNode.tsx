@@ -1,4 +1,6 @@
 import { memo } from "react";
+import { useDocumentStore } from "../store/documentStore.js";
+import { InlineEdit } from "./InlineEdit.tsx";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { strings } from "../i18n/strings.js";
 import { resolveEndpointName } from "../model/resolve.js";
@@ -35,7 +37,7 @@ function Row({
 
   return (
     <div
-      className={`endpoint-row mono flex items-center gap-1 ${mismatch ? "is-mismatch" : ""}`}
+      className={`endpoint-row mono ${mismatch ? "is-mismatch" : ""}`}
       onClick={() => data.onSelectEndpoint(endpoint.id)}
       title={mismatch ? "Type does not match the other end" : endpoint.interface}
     >
@@ -51,13 +53,18 @@ function Row({
           [isSource ? "right" : "left"]: -4,
         }}
       />
-      <span style={{ color: "var(--text)" }}>{label}</span>
-      <span style={{ color: "var(--text-muted)" }}>
-        : {shortType(endpoint.interface, data.showPrefix)}
+      <span className="truncate" style={{ color: "var(--text)" }} title={label}>
+        {label}
       </span>
-      {endpoint.note && (
-        <span style={{ color: "var(--text-muted)" }}>({endpoint.note})</span>
-      )}
+      <span style={{ color: "var(--text-muted)" }}>:</span>
+      <span
+        className="truncate"
+        style={{ color: "var(--text-muted)", minWidth: 0 }}
+        title={endpoint.interface}
+      >
+        {shortType(endpoint.interface, data.showPrefix)}
+        {endpoint.note ? ` (${endpoint.note})` : ""}
+      </span>
       {unconnected && (
         <span
           aria-label="No matching endpoint"
@@ -84,15 +91,33 @@ function NodeCardNodeImpl({ data, selected }: NodeProps) {
   return (
     <div
       className={`node-card ${selected ? "is-selected" : ""}`}
-      style={{ width: node.visual.width }}
+      style={{
+        // Content drives the width; the stored value is the manual override.
+        width: node.visual.width,
+        minWidth: 260,
+        maxWidth: 520,
+      }}
     >
       <div className="px-3 py-2">
-        <div className="mono text-[13px] font-bold" style={{ color: "var(--text)" }}>
+        <div
+          className="brand"
+          style={{ color: "var(--text)", fontSize: 15, fontWeight: 500 }}
+        >
           {node.executable}
         </div>
         {!node.visual.collapsed && (
-          <div className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>
-            {namespace}/{node.nodeName}
+          <div
+            className="brand flex"
+            style={{ color: "var(--text-muted)", fontSize: 13, fontWeight: 500 }}
+          >
+            <span>{namespace}/</span>
+            <InlineEdit
+              elementId={node.id}
+              value={node.nodeName}
+              onCommit={(nodeName) =>
+                useDocumentStore.getState().updateNode(node.id, { nodeName })
+              }
+            />
           </div>
         )}
       </div>
@@ -105,7 +130,7 @@ function NodeCardNodeImpl({ data, selected }: NodeProps) {
           if (mode === "auto" && rows.length === 0) return null;
           return (
             <div key={role} className="card-section">
-              <div className="flex items-center gap-1.5 mb-1">
+              <div className="group flex items-center gap-1.5 mb-1">
                 <span
                   style={{
                     width: 6,
@@ -118,7 +143,8 @@ function NodeCardNodeImpl({ data, selected }: NodeProps) {
                   {strings.roles[role]}
                 </span>
                 <button
-                  className="nodrag ml-auto opacity-0 hover:opacity-100 focus:opacity-100 text-[13px] leading-none"
+                  className="nodrag ml-auto opacity-0 group-hover:opacity-100 focus:opacity-100 text-[13px] leading-none"
+                  data-export-ignore
                   style={{ color: roleColor(role) }}
                   aria-label={`Add ${strings.roles[role]}`}
                   onClick={(event) => {
