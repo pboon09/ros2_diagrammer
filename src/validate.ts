@@ -1,5 +1,5 @@
 import { resolveEndpointName, resolveNodeName } from "./model/resolve.js";
-import type { DiagramDocument } from "./model/types.js";
+import type { DiagramDocument, Endpoint, EndpointRole } from "./model/types.js";
 import type { InterfaceDatabase } from "./ui/interfaceRegistry.js";
 import { entryKey } from "./ui/interfaceRegistry.js";
 
@@ -13,6 +13,8 @@ export interface Problem {
   /** Shown under the sentence when the fix is not obvious from it. */
   hint?: string;
   elementId: string;
+  /** The endpoints at fault, so their rows can be marked on the card. */
+  endpointIds?: string[];
 }
 
 const TOKEN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
@@ -159,14 +161,26 @@ export function validate(
     }
   }
 
-  // V09 — duplicate endpoint in one section of one node
+  // V09 — the same name claimed twice where only one claim makes sense
+  const resolved = new Map<string, string>();
+  const nameOf = (endpoint: Endpoint) => {
+    const cached = resolved.get(endpoint.id);
+    if (cached !== undefined) return cached;
+    const node = nodesById.get(endpoint.nodeId);
+    const pkg = node?.packageId ? packagesById.get(node.packageId) : null;
+    const value = node ? resolveEndpointName(endpoint, node, pkg) : endpoint.name;
+    resolved.set(endpoint.id, value);
+    return value;
+  };
+
+  // The same endpoint written twice on one node.
   const seen = new Map<string, string>();
   for (const endpoint of doc.endpoints) {
     const node = nodesById.get(endpoint.nodeId);
     if (!node) continue;
-    const pkg = node.packageId ? packagesById.get(node.packageId) : null;
-    const key = `${endpoint.nodeId}|${endpoint.role}|${resolveEndpointName(endpoint, node, pkg)}`;
-    if (seen.has(key)) {
+    const key = `${endpoint.nodeId}|${endpoint.role}|${nameOf(endpoint)}`;
+    const first = seen.get(key);
+    if (first) {
       push({
         id: `V09:${endpoint.id}`,
         rule: "V09",
@@ -174,9 +188,51 @@ export function validate(
         message: `${node.nodeName} declares "${endpoint.name}" twice in the same section.`,
         hint: "Rename one of them, or delete the duplicate.",
         elementId: node.id,
+        endpointIds: [first, endpoint.id],
       });
+    } else {
+      seen.set(key, endpoint.id);
     }
-    seen.set(key, endpoint.id);
+  }
+
+  /**
+   * Roles only one endpoint may hold on a given name: two publishers of a topic
+   * is a race, and two servers of one service or action is a name clash ROS 2
+   * will not resolve.
+   */
+  const EXCLUSIVE: Partial<Record<EndpointRole, string>> = {
+    publisher: "publish",
+    serviceServer: "serve",
+    actionServer: "serve",
+  };
+  const claims = new Map<string, Endpoint[]>();
+  for (const endpoint of doc.endpoints) {
+    if (!EXCLUSIVE[endpoint.role]) continue;
+    const key = `${endpoint.role}|${nameOf(endpoint)}`;
+    const bucket = claims.get(key);
+    if (bucket) bucket.push(endpoint);
+    else claims.set(key, [endpoint]);
+  }
+  for (const [key, group] of claims) {
+    if (group.length < 2) continue;
+    // One node repeating itself is the rule above's business, not this one.
+    if (new Set(group.map((e) => e.nodeId)).size < 2) continue;
+    const owners = group
+      .map((e) => nodesById.get(e.nodeId)?.nodeName ?? "a node")
+      .filter((name, index, all) => all.indexOf(name) === index);
+    const [role] = key.split("|") as [EndpointRole];
+    const kind = role === "publisher" ? "topic" : role === "serviceServer" ? "service" : "action";
+    push({
+      id: `V09:shared:${key}`,
+      rule: "V09",
+      severity: "error",
+      message: `${owners.join(" and ")} both ${EXCLUSIVE[role]} ${nameOf(group[0]!)}. Only one ${kind} ${
+        role === "publisher" ? "publisher" : "server"
+      } may own that name.`,
+      hint: "Rename one of them, or remove the duplicate.",
+      elementId: group[0]!.nodeId,
+      endpointIds: group.map((e) => e.id),
+    });
   }
 
   // V12 — node with no package (blocks workspace export)

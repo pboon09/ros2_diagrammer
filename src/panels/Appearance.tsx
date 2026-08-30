@@ -173,32 +173,6 @@ const arrowIcon = (kind: "none" | "open" | "filled") =>
     );
   };
 
-/** Each icon draws the route it selects: a rounded turn, or a square one. */
-const shapeIcon = (radius: number) =>
-  function ShapeIcon({ size = 16 }: { size?: number }) {
-    return (
-      <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
-        <path
-          d={
-            radius > 0
-              ? "M1 12 H6 Q9 12 9 9 V4 H15"
-              : "M1 12 H9 V4 H15"
-          }
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    );
-  };
-
-export const SHAPE_OPTIONS = [
-  { value: "smoothstep" as const, icon: shapeIcon(3), label: "Smooth corners" },
-  { value: "step" as const, icon: shapeIcon(0), label: "Square corners" },
-];
-
 export const ARROW_OPTIONS = [
   { value: "none" as const, icon: arrowIcon("none"), label: "No arrowhead" },
   { value: "open" as const, icon: arrowIcon("open"), label: "Open arrowhead" },

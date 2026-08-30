@@ -155,9 +155,11 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
     (endpointId: string) => {
       const endpoint = doc.endpoints.find((e) => e.id === endpointId);
       if (!endpoint) return;
+      const ui = useUiStore.getState();
       setSelection([endpoint.nodeId]);
-      // One row narrows the highlight to that topic's counterparts alone.
-      useUiStore.getState().setFocus({ kind: "endpoint", id: endpointId });
+      // A row click is the only thing that reveals a relationship. With the
+      // status-bar toggle off it still selects the node, it just shows nothing.
+      ui.setFocus(ui.highlightEnabled ? { kind: "endpoint", id: endpointId } : null);
     },
     [doc.endpoints, setSelection],
   );
@@ -568,12 +570,6 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
       if (existing) updateConnection(id, { visual: { ...existing.visual, ...next } });
     };
     return [
-      ...(["smoothstep", "step"] as const).map((shape) => ({
-        id: `shape-${shape}`,
-        label: `${strings.editor.shape} ${shape}`,
-        icon: <Route size={ICON} />,
-        onSelect: () => patchEdge(key, { shape }),
-      })),
       { id: "s4", label: "", separator: true },
       ...EDGE_COLORS.map((color) => ({
         id: `color-${color.value}`,
@@ -582,20 +578,10 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
       })),
       { id: "s5", label: "", separator: true },
       {
-        id: "waypoint",
-        label: strings.editor.addWaypoint,
-        icon: <Plus size={ICON} />,
-        onSelect: () => {
-          const existing =
-            doc.connections.find((c) => c.id === key)?.visual.waypoints ?? [];
-          patchEdge(key, { waypoints: [...existing, at] });
-        },
-      },
-      {
         id: "reset",
         label: strings.editor.resetRouting,
         icon: <Route size={ICON} />,
-        onSelect: () => patchEdge(key, { waypoints: [] }),
+        onSelect: () => patchEdge(key, { segmentOffsets: [] }),
       },
       {
         id: "hideEdge",

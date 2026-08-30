@@ -18,7 +18,11 @@ export const ENDPOINT_ROLES: readonly EndpointRole[] = [
 export type NameScope = "relative" | "absolute" | "private";
 export type SectionVisibility = "auto" | "always" | "never";
 export type CommunicationKind = "topic" | "service" | "action" | "physical";
-export type EdgeShape = "straight" | "step" | "smoothstep" | "bezier";
+/**
+ * Orthogonal only. Curved routing through arbitrary points needs spline work
+ * that kept breaking; a list of horizontal and vertical segments does not.
+ */
+export type EdgeShape = "step";
 export type HandleSide = "auto" | "left" | "right" | "top" | "bottom";
 
 export interface Vec2 {
@@ -163,6 +167,12 @@ export interface EdgeVisual {
   arrowEndStyle?: ArrowStyle;
   arrowStart?: boolean;
   arrowEnd?: boolean;
+  /**
+   * One delta per movable segment, measured from that segment's default
+   * position, so moving either element keeps the user's routing shape.
+   */
+  segmentOffsets?: number[];
+  /** Retired with the curved shapes; read so an older document still opens. */
   waypoints?: Vec2[];
   sourceHandle?: HandleSide;
   targetHandle?: HandleSide;

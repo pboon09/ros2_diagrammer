@@ -15,7 +15,8 @@ const endpointRole = z.enum([
 ]);
 
 const sectionVisibility = z.enum(["auto", "always", "never"]);
-const edgeShape = z.enum(["straight", "step", "smoothstep", "bezier"]);
+// Old documents name shapes that no longer exist; they all open as step now.
+const edgeShape = z.enum(["straight", "step", "smoothstep", "bezier"]).transform(() => "step" as const);
 const handleSide = z.enum(["auto", "left", "right", "top", "bottom"]);
 
 const arrowStyle = z.enum(["none", "open", "filled"]);
@@ -31,6 +32,7 @@ const edgeVisual = z
     arrowEndStyle: arrowStyle.optional(),
     arrowStart: z.boolean().optional(),
     arrowEnd: z.boolean().optional(),
+    segmentOffsets: z.array(z.number()).optional(),
     waypoints: z.array(vec2).optional(),
     sourceHandle: handleSide.optional(),
     targetHandle: handleSide.optional(),

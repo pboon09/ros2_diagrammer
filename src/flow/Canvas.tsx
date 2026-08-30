@@ -69,6 +69,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
     [doc, focus, highlightEnabled],
   );
   const highlighting = isHighlighting(highlight);
+  const conflicted = useUiStore((s) => s.conflictedEndpointIds);
   const groups = useUiStore((s) => s.groups);
 
   const { screenToFlowPosition, getViewport, setViewport, fitView } = useReactFlow();
@@ -152,6 +153,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
             showPrefix: doc.settings.showInterfacePackagePrefix,
             resolvedNames: doc.settings.topicNameDisplay === "resolved",
             related: highlighting && highlight.nodeIds.has(node.id),
+            conflictedEndpointIds: conflicted,
             highlightedEndpointIds: highlight.endpointIds,
             onAddEndpoint,
             onSelectEndpoint,
@@ -173,6 +175,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       endpointsByNode,
       highlighting,
       highlight,
+      conflicted,
       dimmed,
       onAddEndpoint,
       onSelectEndpoint,
@@ -188,6 +191,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
           type: "device",
           position: device.visual.position,
           data: { device },
+          ...dimmed(device.id),
         })),
     [doc.devices, hiddenIds, dimmed],
   );
@@ -201,6 +205,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
           type: "file",
           position: file.visual.position,
           data: { file },
+          ...dimmed(file.id),
         })),
     [doc.files, hiddenIds, dimmed],
   );
@@ -214,6 +219,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
           type: "annotation",
           position: annotation.visual.position,
           data: { annotation },
+          ...dimmed(annotation.id),
           zIndex: annotation.visual.zIndex,
         })),
     [doc.annotations, hiddenIds, dimmed],
@@ -268,6 +274,18 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
    * is patched onto the existing objects instead, and `onSelectionChange` stays
    * the only writer back into the document.
    */
+  /**
+   * A highlight belongs to the row that raised it. Selecting anything else is a
+   * different intent, so it goes — wherever the selection came from, canvas,
+   * Explorer or context menu.
+   */
+  useEffect(() => {
+    const ui = useUiStore.getState();
+    if (!ui.focus) return;
+    const endpoint = docRef.current.endpoints.find((e) => e.id === ui.focus?.id);
+    if (!endpoint || !selection.includes(endpoint.nodeId)) ui.setFocus(null);
+  }, [selection]);
+
   /** The Explorer and the context menu write the store; the canvas follows. */
   useEffect(() => {
     setNodes((current) => {
@@ -287,18 +305,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
 
-  const onWaypointsChange = useCallback(
-    (key: string, waypoints: Vec2[]) => {
-      // A manual arrow keeps its routing on the connection; only derived edges
-      // use edgeOverrides, and writing there would never be read back.
-      const connection = docRef.current.connections.find((c) => c.id === key);
-      if (!connection) return;
-      useDocumentStore
-        .getState()
-        .updateConnection(key, { visual: { ...connection.visual, waypoints } });
-    },
-    [],
-  );
+
 
   const edges: Edge[] = useMemo(() => {
     const handleId = (end: "source" | "target", side: HandleSide | undefined) =>
@@ -344,10 +351,9 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
           },
           label: connection.label,
           overrideKey: connection.id,
-          onWaypointsChange,
         },
       }));
-  }, [doc.connections, doc.settings.defaultEdgeShape, hiddenIds, onWaypointsChange]);
+  }, [doc.connections, doc.settings.defaultEdgeShape, hiddenIds]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => setNodes((current) => applyNodeChanges(changes, current)),
@@ -460,22 +466,6 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
 
   /** React Flow fires this on every render, so only a real change may reach the store. */
   /** Selecting a card lights every node it shares a name with. */
-  const onNodeClick = useCallback(
-    (_event: React.MouseEvent, node: Node) => {
-      const ui = useUiStore.getState();
-      if (!ui.highlightEnabled) return;
-      if (ui.focus?.kind === "endpoint") {
-        const endpoint = docRef.current.endpoints.find((e) => e.id === ui.focus?.id);
-        // A row click already set the narrower focus; do not widen it again.
-        if (endpoint?.nodeId === node.id) return;
-      }
-      ui.setFocus(docRef.current.nodes.some((n) => n.id === node.id)
-        ? { kind: "node", id: node.id }
-        : null);
-    },
-    [],
-  );
-
   const onSelectionChange = useCallback(
     ({ nodes: selected, edges: selectedEdges }: { nodes: Node[]; edges: Edge[] }) => {
       // Edge ids share the selection array; the inspector falls through to the
@@ -678,7 +668,6 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       edgesReconnectable
       elevateEdgesOnSelect
       onSelectionChange={onSelectionChange}
-      onNodeClick={onNodeClick}
       onPaneClick={onPaneClick}
       onPointerDown={onPaneMouseDown}
       onPaneMouseMove={onPaneMouseMove}

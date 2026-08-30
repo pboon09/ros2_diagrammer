@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Info, XCircle } from "lucide-react";
 import { strings } from "../i18n/strings.js";
+import { useUiStore } from "../ui/uiStore.js";
 import { validate, type Problem } from "../validate.js";
 import type { DiagramDocument } from "../model/types.js";
 import type { InterfaceDatabase } from "../ui/interfaceRegistry.js";
@@ -22,7 +23,21 @@ const severityColor: Record<Problem["severity"], string> = {
 export function useProblems(doc: DiagramDocument, database: InterfaceDatabase | null) {
   const [problems, setProblems] = useState<Problem[]>([]);
   useEffect(() => {
-    const timer = setTimeout(() => setProblems(validate(doc, database)), 300);
+    const timer = setTimeout(() => {
+      const found = validate(doc, database);
+      setProblems(found);
+      // The rows the canvas and inspector underline come straight from here,
+      // so an indicator can never disagree with the Problems list.
+      const ids = new Set<string>();
+      const reasons: Record<string, string> = {};
+      for (const problem of found) {
+        for (const endpointId of problem.endpointIds ?? []) {
+          ids.add(endpointId);
+          reasons[endpointId] = problem.message;
+        }
+      }
+      useUiStore.getState().setConflicts(ids, reasons);
+    }, 300);
     return () => clearTimeout(timer);
   }, [doc, database]);
   return problems;

@@ -118,7 +118,13 @@ interface UiStore {
    * Purely visual: what the canvas is currently lighting up. Never touches the
    * document, so it creates no undo entry and is never exported.
    */
-  focus: { kind: "node"; id: string } | { kind: "endpoint"; id: string } | null;
+  focus: { kind: "endpoint"; id: string } | null;
+  /**
+   * Which endpoint rows a validation is complaining about, and why. Derived
+   * from the problem list, so it lives here rather than in the document.
+   */
+  conflictedEndpointIds: Set<string>;
+  conflictReasons: Record<string, string>;
   highlightEnabled: boolean;
 
   arm: (tool: Tool | null, sticky?: boolean) => void;
@@ -144,7 +150,8 @@ interface UiStore {
   groupElements: (ids: string[]) => void;
   ungroupElements: (ids: string[]) => void;
   membersOf: (id: string) => string[];
-  setFocus: (focus: { kind: "node"; id: string } | { kind: "endpoint"; id: string } | null) => void;
+  setConflicts: (ids: Set<string>, reasons: Record<string, string>) => void;
+  setFocus: (focus: { kind: "endpoint"; id: string } | null) => void;
   toggleHighlight: () => void;
   toggleLocked: (ids: string[]) => void;
   isLocked: (id: string) => boolean;
@@ -171,6 +178,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
   groups: {},
   locked: [],
   focus: null,
+  conflictedEndpointIds: new Set(),
+  conflictReasons: {},
   highlightEnabled: localStorage.getItem("ros2diagrammer.highlight") !== "off",
 
   arm: (tool, sticky = false) => set({ armedTool: tool, stickyTool: sticky }),
@@ -255,6 +264,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
     }
     return [id];
   },
+  setConflicts: (conflictedEndpointIds, conflictReasons) =>
+    set({ conflictedEndpointIds, conflictReasons }),
   setFocus: (focus) => set({ focus }),
   toggleHighlight: () =>
     set((s) => {

@@ -180,6 +180,16 @@ body {
   align-items: center;
   gap: 4px;
   min-width: 0;
+  /* The row is the only thing that reveals a relationship, so it has to read
+     as a click target. */
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin: 0 -4px;
+  transition: background 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+.endpoint-row:hover {
+  background: var(--surface-2);
 }
 
 .advanced > summary {
@@ -371,6 +381,16 @@ body {
 /* A grip per segment, constant on screen at any zoom. */
 /* draw.io's mid-segment handle: small, round, white with a coloured rim, and
    only there while the edge is selected. */
+.edge-label {
+  position: absolute;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid;
+  background: var(--surface);
+  font-size: 12px;
+  pointer-events: none;
+}
+
 .edge-segment-grip {
   position: absolute;
   width: calc(8px / var(--rf-zoom, 1));
@@ -866,6 +886,8 @@ body {
   cursor: grab;
   z-index: 5;
 }
+.endpoint-row.is-conflict,
+.endpoint-card.is-conflict .endpoint-summary,
 .endpoint-row.is-mismatch {
   text-decoration: underline wavy var(--error);
   text-underline-offset: 3px;

@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import { nameError } from "../validate.js";
+import { useUiStore } from "../ui/uiStore.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import { InlineEdit } from "./InlineEdit.tsx";
 import { Handles } from "./OtherNodes.tsx";
@@ -18,6 +19,8 @@ export interface NodeCardData extends Record<string, unknown> {
   /** Shares a topic, service or action with whatever is focused. */
   related: boolean;
   highlightedEndpointIds: Set<string>;
+  /** Endpoints a validation rule is complaining about. */
+  conflictedEndpointIds: Set<string>;
   resolvedNames: boolean;
   onAddEndpoint: (nodeId: string, role: EndpointRole) => void;
   onSelectEndpoint: (endpointId: string) => void;
@@ -32,15 +35,16 @@ function Row({
 }) {
   const resolved = resolveEndpointName(endpoint, data.node, data.pkg);
   const label = data.resolvedNames ? resolved : endpoint.name;
+  const conflictTitle = useUiStore.getState().conflictReasons[endpoint.id] ?? endpoint.interface;
   // Rows no longer carry handles: a card is one connectable box, wired from
   // its four sides like every other element.
   return (
     <div
       className={`endpoint-row mono${
         data.highlightedEndpointIds.has(endpoint.id) ? " is-related" : ""
-      }`}
+      }${data.conflictedEndpointIds.has(endpoint.id) ? " is-conflict" : ""}`}
       onClick={() => data.onSelectEndpoint(endpoint.id)}
-      title={endpoint.interface}
+      title={data.conflictedEndpointIds.has(endpoint.id) ? conflictTitle : endpoint.interface}
     >
       <span className="truncate" style={{ color: "var(--text)" }} title={label}>
         {label}

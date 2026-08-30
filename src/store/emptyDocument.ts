@@ -7,7 +7,7 @@ export const defaultSettings = (): Settings => ({
   topicNameDisplay: "resolved",
   showInterfacePackagePrefix: true,
   autoConnectRequiresTypeMatch: false,
-  defaultEdgeShape: "smoothstep",
+  defaultEdgeShape: "step",
   snapToGrid: true,
   gridSize: 16,
   enabledInterfacePackages: [],

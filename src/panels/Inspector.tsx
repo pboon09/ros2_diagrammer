@@ -15,7 +15,6 @@ import { ColorPicker, cssColor } from "../ui/ColorPicker.tsx";
 import {
   AppearanceSection,
   ARROW_OPTIONS,
-  SHAPE_OPTIONS,
   TextControls,
   HORIZONTAL_OPTIONS,
   IconGroup,
@@ -51,8 +50,6 @@ import type { InterfaceDatabase } from "../ui/interfaceRegistry.js";
 import { nameError } from "../validate.js";
 
 // Two shapes only: a straight run, or a rounded orthogonal one.
-// Two routes only, each shown as the shape it draws.
-const SHAPES: EdgeShape[] = ["smoothstep", "step"];
 
 function Field({
   label,
@@ -133,6 +130,8 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
   const ungroupElements = useUiStore((s) => s.ungroupElements);
   const toggleLocked = useUiStore((s) => s.toggleLocked);
   const locked = useUiStore((s) => s.locked);
+  const conflicts = useUiStore((s) => s.conflictedEndpointIds);
+  const conflictReasons = useUiStore((s) => s.conflictReasons);
 
   if (selection.length === 0) {
     return (
@@ -376,7 +375,10 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
                 return (
                   <div
                     key={endpoint.id}
-                    className="endpoint-card"
+                    className={`endpoint-card${
+                      conflicts.has(endpoint.id) ? " is-conflict" : ""
+                    }`}
+                    title={conflictReasons[endpoint.id]}
                     style={{ minWidth: 0 }}
                     onBlur={(event) => {
                       // Collapse when focus leaves the row entirely.
@@ -713,7 +715,7 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
     );
   }
 
-  return <EdgeInspector edgeKey={id} shapes={SHAPES} />;
+  return <EdgeInspector edgeKey={id} />;
 }
 
 /**
@@ -732,11 +734,9 @@ const flipped = (Icon: ComponentType<{ size?: number }>) =>
 function ArrowStyleSection({
   visual,
   onPatch,
-  shapes,
 }: {
   visual: EdgeVisual;
   onPatch: (next: EdgeVisual) => void;
-  shapes?: EdgeShape[];
 }) {
   const arrowValue = (which: "start" | "end"): ArrowStyle =>
     (which === "end" ? visual.arrowEndStyle : visual.arrowStartStyle) ??
@@ -744,18 +744,6 @@ function ArrowStyleSection({
 
   return (
     <>
-      {shapes && (
-        <div className="insp-field">
-          <span className="panel-heading">Shape</span>
-          <IconGroup<EdgeShape>
-            label="Shape"
-            value={visual.shape ?? "smoothstep"}
-            onChange={(shape) => onPatch({ shape })}
-            options={SHAPE_OPTIONS.filter((option) => shapes.includes(option.value))}
-          />
-        </div>
-      )}
-
       <div className="insp-field">
         <span className="panel-heading">{strings.panels.arrowheads}</span>
         <div className="toolbar-row">
@@ -790,7 +778,7 @@ function ArrowStyleSection({
   );
 }
 
-function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape[] }) {
+function EdgeInspector({ edgeKey }: { edgeKey: string }) {
   const doc = useDocumentStore((s) => s.doc);
   const deleteConnections = useDocumentStore((s) => s.deleteConnections);
   const connection = doc.connections.find((c) => c.id === edgeKey);
@@ -815,7 +803,7 @@ function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape
         }
       />
 
-      <ArrowStyleSection visual={visual} onPatch={patch} shapes={shapes} />
+      <ArrowStyleSection visual={visual} onPatch={patch} />
 
       <button className="btn" onClick={() => deleteConnections([connection.id])}>
         {strings.editor.delete}

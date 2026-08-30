@@ -26,13 +26,14 @@ function resolveAll(doc: DiagramDocument): Map<string, string> {
 }
 
 /**
- * Data flow is read by highlighting rather than by drawing lines. Selecting a
- * card lights every node it shares a name with; selecting one row narrows that
- * to the counterpart role on that name alone.
+ * Data flow is read by highlighting rather than by drawing lines. Only a click
+ * on an endpoint row raises it, and it covers exactly that one relationship:
+ * the row, its counterparts on the same resolved name, and their nodes.
+ * Selecting a card is a different intent and leaves the canvas alone.
  */
 export function computeHighlight(
   doc: DiagramDocument,
-  focus: { kind: "node"; id: string } | { kind: "endpoint"; id: string } | null,
+  focus: { kind: "endpoint"; id: string } | null,
 ): Highlight {
   if (!focus) return EMPTY;
   const names = resolveAll(doc);
@@ -49,29 +50,13 @@ export function computeHighlight(
     );
   };
 
-  if (focus.kind === "endpoint") {
-    const endpoint = doc.endpoints.find((e) => e.id === focus.id);
-    if (!endpoint) return EMPTY;
-    const partners = partnersOf(endpoint);
-    return {
-      nodeIds: new Set([endpoint.nodeId, ...partners.map((p) => p.nodeId)]),
-      endpointIds: new Set([endpoint.id, ...partners.map((p) => p.id)]),
-    };
-  }
-
-  const own = doc.endpoints.filter((e) => e.nodeId === focus.id);
-  const nodeIds = new Set<string>([focus.id]);
-  const endpointIds = new Set<string>();
-  for (const endpoint of own) {
-    const partners = partnersOf(endpoint);
-    if (partners.length === 0) continue;
-    endpointIds.add(endpoint.id);
-    for (const partner of partners) {
-      nodeIds.add(partner.nodeId);
-      endpointIds.add(partner.id);
-    }
-  }
-  return { nodeIds, endpointIds };
+  const endpoint = doc.endpoints.find((e) => e.id === focus.id);
+  if (!endpoint) return EMPTY;
+  const partners = partnersOf(endpoint);
+  return {
+    nodeIds: new Set([endpoint.nodeId, ...partners.map((p) => p.nodeId)]),
+    endpointIds: new Set([endpoint.id, ...partners.map((p) => p.id)]),
+  };
 }
 
 export const isHighlighting = (highlight: Highlight) => highlight.nodeIds.size > 0;
