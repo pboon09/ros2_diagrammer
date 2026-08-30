@@ -1,0 +1,198 @@
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Bold,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Italic,
+  Underline,
+} from "lucide-react";
+import type { ComponentType } from "react";
+import { strings } from "../i18n/strings.js";
+import { ColorPicker } from "../ui/ColorPicker.tsx";
+
+export type LineStyle = "solid" | "dashed" | "dotted";
+
+/** Each icon draws the line style it selects, so no words are needed. */
+const lineIcon = (dash: string) =>
+  function LineIcon({ size = 16 }: { size?: number }) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+        <line
+          x1="1.5"
+          y1="8"
+          x2="14.5"
+          y2="8"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          {...(dash ? { strokeDasharray: dash } : {})}
+        />
+      </svg>
+    );
+  };
+
+const SolidIcon = lineIcon("");
+const DashedIcon = lineIcon("5 3");
+const DottedIcon = lineIcon("0.1 3");
+
+/** One 28px icon row, joined by hairlines, with the active state filled. */
+export function IconGroup<T extends string>({
+  value,
+  onChange,
+  options,
+  label,
+}: {
+  value: T;
+  onChange: (next: T) => void;
+  options: { value: T; icon: ComponentType<{ size?: number }>; label: string }[];
+  label?: string;
+}) {
+  return (
+    <div className="icon-group" role="group" aria-label={label}>
+      {options.map(({ value: option, icon: Icon, label: optionLabel }) => (
+        <button
+          key={option}
+          type="button"
+          aria-label={optionLabel}
+          aria-pressed={option === value}
+          title={optionLabel}
+          className={option === value ? "is-active" : ""}
+          onClick={() => onChange(option)}
+        >
+          <Icon size={16} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Same as IconGroup but each button toggles on its own. */
+export function IconToggles({
+  options,
+  label,
+}: {
+  options: { id: string; icon: ComponentType<{ size?: number }>; label: string; active: boolean; onToggle: () => void }[];
+  label?: string;
+}) {
+  return (
+    <div className="icon-group" role="group" aria-label={label}>
+      {options.map(({ id, icon: Icon, label: optionLabel, active, onToggle }) => (
+        <button
+          key={id}
+          type="button"
+          aria-label={optionLabel}
+          aria-pressed={active}
+          title={optionLabel}
+          className={active ? "is-active" : ""}
+          onClick={onToggle}
+        >
+          <Icon size={16} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export const HORIZONTAL_OPTIONS = [
+  { value: "left" as const, icon: AlignLeft, label: strings.editor.alignLeft },
+  { value: "center" as const, icon: AlignCenter, label: strings.editor.alignCentre },
+  { value: "right" as const, icon: AlignRight, label: strings.editor.alignRight },
+];
+
+export const VERTICAL_OPTIONS = [
+  { value: "top" as const, icon: ChevronsUpDown, label: strings.editor.alignTop },
+  { value: "middle" as const, icon: AlignCenter, label: strings.editor.alignMiddle },
+  { value: "bottom" as const, icon: ChevronsDownUp, label: strings.editor.alignBottom },
+];
+
+export function TextStyleToolbar({
+  bold,
+  italic,
+  underline,
+  onToggleBold,
+  onToggleItalic,
+  onToggleUnderline,
+}: {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  onToggleBold: () => void;
+  onToggleItalic: () => void;
+  onToggleUnderline: () => void;
+}) {
+  return (
+    <IconToggles
+      label={strings.panels.textStyle}
+      options={[
+        { id: "b", icon: Bold, label: "Bold", active: bold, onToggle: onToggleBold },
+        { id: "i", icon: Italic, label: "Italic", active: italic, onToggle: onToggleItalic },
+        {
+          id: "u",
+          icon: Underline,
+          label: "Underline",
+          active: underline,
+          onToggle: onToggleUnderline,
+        },
+      ]}
+    />
+  );
+}
+
+/**
+ * The one styling section shared by shape frames, arrows, files and devices, so
+ * the four cannot drift apart.
+ */
+export function AppearanceSection({
+  color,
+  onColor,
+  strokeWidth,
+  onStrokeWidth,
+  lineStyle,
+  onLineStyle,
+  children,
+}: {
+  color: string;
+  onColor: (next: string) => void;
+  strokeWidth: number;
+  onStrokeWidth: (next: number) => void;
+  lineStyle: LineStyle;
+  onLineStyle: (next: LineStyle) => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="insp-field">
+      <span className="panel-heading">{strings.panels.appearance}</span>
+      <div className="toolbar-row mb-2">
+        <ColorPicker value={color} onChange={onColor} />
+      </div>
+      <div className="insp-row mb-2">
+        <label className="insp-value" style={{ color: "var(--text-muted)" }}>
+          {strings.panels.strokeWidth}
+        </label>
+        <input
+          className="field"
+          type="number"
+          min={0.5}
+          max={12}
+          step={0.5}
+          aria-label={strings.panels.strokeWidth}
+          value={strokeWidth}
+          onChange={(event) => onStrokeWidth(Number(event.target.value) || 1)}
+        />
+      </div>
+      <IconGroup<LineStyle>
+        label={strings.panels.lineStyle}
+        value={lineStyle}
+        onChange={onLineStyle}
+        options={[
+          { value: "solid", icon: SolidIcon, label: strings.panels.solid },
+          { value: "dashed", icon: DashedIcon, label: strings.panels.dashed },
+          { value: "dotted", icon: DottedIcon, label: strings.panels.dotted },
+        ]}
+      />
+      {children}
+    </div>
+  );
+}

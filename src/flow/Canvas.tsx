@@ -7,6 +7,7 @@ import {
   MiniMap,
   ReactFlow,
   useReactFlow,
+  useViewport,
   type Edge,
   type Node,
   type NodeChange,
@@ -36,7 +37,7 @@ const edgeTypes = { diagram: DiagramEdge };
 
 /** Rail and inspector float over the canvas, so a plain fitView hides content behind them. */
 const RAIL_WIDTH = 48;
-const INSPECTOR_WIDTH = 280;
+
 
 export interface CanvasProps {
   onAddEndpoint: (nodeId: string, role: EndpointRole) => void;
@@ -55,10 +56,17 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   const hiddenIds = useUiStore((s) => s.hiddenIds);
   const isolatedName = useUiStore((s) => s.isolatedName);
   const showMinimap = useUiStore((s) => s.showMinimap);
+  const inspectorWidth = useUiStore((s) => s.inspectorWidth);
   const locked = useUiStore((s) => s.locked);
   const groups = useUiStore((s) => s.groups);
 
   const { screenToFlowPosition, getViewport, setViewport, fitView } = useReactFlow();
+  const { zoom } = useViewport();
+
+  // Handles divide by this, so they keep a constant size on screen at any zoom.
+  useEffect(() => {
+    document.documentElement.style.setProperty("--rf-zoom", String(zoom));
+  }, [zoom]);
   const dragOrigin = useRef<{
     id: string;
     start: Vec2;
@@ -449,9 +457,23 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
 
   /** React Flow fires this on every render, so only a real change may reach the store. */
   const onSelectionChange = useCallback(
-    ({ nodes: selected }: { nodes: Node[] }) => {
-      const ids = selected.map((n) => n.id);
+    ({ nodes: selected, edges: selectedEdges }: { nodes: Node[]; edges: Edge[] }) => {
+      // Edge ids share the selection array; the inspector falls through to the
+      // edge form for any id that is not an element.
+      const ids = [...selected.map((n) => n.id), ...selectedEdges.map((e) => e.id)];
       const current = useDocumentStore.getState().selection;
+      // An edge selects itself from its own hit path; React Flow reports no
+      // nodes and no edges straight after, which would wipe it.
+      if (ids.length === 0 && current.length === 1) {
+        const doc = docRef.current;
+        const isElement =
+          doc.nodes.some((n) => n.id === current[0]) ||
+          doc.packages.some((p) => p.id === current[0]) ||
+          doc.devices.some((d) => d.id === current[0]) ||
+          doc.files.some((f) => f.id === current[0]) ||
+          doc.annotations.some((a) => a.id === current[0]);
+        if (!isElement) return;
+      }
       if (ids.length === current.length && ids.every((id, i) => id === current[i])) {
         return;
       }
@@ -576,7 +598,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       x:
         viewport.x +
         RAIL_WIDTH / viewport.zoom -
-        (inspectorOpen ? INSPECTOR_WIDTH / viewport.zoom : 0),
+        (inspectorOpen ? inspectorWidth / viewport.zoom : 0),
     });
     // Deliberately first mount only: refitting on selection would fight the user.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -629,7 +651,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
           position="bottom-right"
           style={{
             background: "var(--surface-2)",
-            right: inspectorOpen ? INSPECTOR_WIDTH + 16 : 16,
+            right: inspectorOpen ? inspectorWidth + 16 : 16,
             bottom: 40,
             transition: "right 200ms cubic-bezier(0.2, 0, 0, 1)",
           }}

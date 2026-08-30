@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
+import { AlertTriangle, Info, XCircle } from "lucide-react";
 import { validate, type Problem } from "../validate.js";
 import type { DiagramDocument } from "../model/types.js";
 import type { InterfaceDatabase } from "../ui/interfaceRegistry.js";
 import { useDocumentStore } from "../store/documentStore.js";
+
+const severityIcon = {
+  error: XCircle,
+  warning: AlertTriangle,
+  info: Info,
+} as const;
 
 const severityColor: Record<Problem["severity"], string> = {
   error: "var(--error)",
@@ -55,6 +62,20 @@ export function Problems({ problems }: { problems: Problem[] }) {
               className="text-left w-full"
               onClick={() => problem.elementId && setSelection([problem.elementId])}
             >
+              {(() => {
+                const Icon = severityIcon[problem.severity];
+                return (
+                  <Icon
+                    size={14}
+                    style={{
+                      color: severityColor[problem.severity],
+                      display: "inline",
+                      verticalAlign: "-2px",
+                      marginRight: 6,
+                    }}
+                  />
+                );
+              })()}
               <span
                 className="badge mono"
                 style={{ background: severityColor[problem.severity] }}

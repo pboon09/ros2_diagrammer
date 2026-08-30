@@ -30,9 +30,16 @@ const LAYOUT_KEY = "ros2diagrammer.drawerLayout";
 
 export const DRAWER_MIN = 240;
 export const DRAWER_MAX = 480;
+export const INSPECTOR_MIN = 280;
+export const INSPECTOR_MAX = 520;
+export const INSPECTOR_DEFAULT = 320;
 
-const readLayout = (): { drawerWidth: number; detailRatio: number } => {
-  const fallback = { drawerWidth: 300, detailRatio: 0.4 };
+const readLayout = (): {
+  drawerWidth: number;
+  detailRatio: number;
+  inspectorWidth: number;
+} => {
+  const fallback = { drawerWidth: 300, detailRatio: 0.4, inspectorWidth: INSPECTOR_DEFAULT };
   try {
     const raw = localStorage.getItem(LAYOUT_KEY);
     if (!raw) return fallback;
@@ -43,6 +50,10 @@ const readLayout = (): { drawerWidth: number; detailRatio: number } => {
         Math.max(DRAWER_MIN, parsed.drawerWidth ?? fallback.drawerWidth),
       ),
       detailRatio: Math.min(0.7, Math.max(0.15, parsed.detailRatio ?? fallback.detailRatio)),
+      inspectorWidth: Math.min(
+        INSPECTOR_MAX,
+        Math.max(INSPECTOR_MIN, parsed.inspectorWidth ?? fallback.inspectorWidth),
+      ),
     };
   } catch {
     return fallback;
@@ -73,6 +84,7 @@ export interface UiStore {
   recentInterfaces: string[];
   drawerWidth: number;
   detailRatio: number;
+  inspectorWidth: number;
   /** Set by the context menu so the shape's own inline field opens. */
   renameRequestId: string | null;
   /**
@@ -81,6 +93,12 @@ export interface UiStore {
    * so a new persisted field would fail import. They reset on reload.
    */
   verticalAlign: Record<string, "top" | "middle" | "bottom">;
+  /**
+   * Stroke width and the dotted variant have nowhere to live in the model —
+   * borderStyle is only none/solid/dashed and there is no width — so they are
+   * session state until the schema can take them.
+   */
+  shapeStyle: Record<string, { strokeWidth?: number; lineStyle?: "solid" | "dashed" | "dotted" }>;
   groups: Record<string, string[]>;
   locked: string[];
 
@@ -96,10 +114,17 @@ export interface UiStore {
   setIsolated: (name: string | null) => void;
   toggleMinimap: () => void;
   pushRecentInterface: (key: string) => void;
+  clearRecentInterfaces: () => void;
+  removeRecentInterface: (key: string) => void;
   setDrawerWidth: (width: number) => void;
   setDetailRatio: (ratio: number) => void;
+  setInspectorWidth: (width: number) => void;
   requestRename: (id: string | null) => void;
   setVerticalAlign: (id: string, value: "top" | "middle" | "bottom") => void;
+  setShapeStyle: (
+    id: string,
+    patch: { strokeWidth?: number; lineStyle?: "solid" | "dashed" | "dotted" },
+  ) => void;
   groupElements: (ids: string[]) => void;
   ungroupElements: (ids: string[]) => void;
   membersOf: (id: string) => string[];
@@ -121,8 +146,10 @@ export const useUiStore = create<UiStore>((set, get) => ({
   recentInterfaces: readRecent(),
   drawerWidth: readLayout().drawerWidth,
   detailRatio: readLayout().detailRatio,
+  inspectorWidth: readLayout().inspectorWidth,
   renameRequestId: null,
   verticalAlign: {},
+  shapeStyle: {},
   groups: {},
   locked: [],
 
@@ -160,14 +187,35 @@ export const useUiStore = create<UiStore>((set, get) => ({
     }
     set({ recentInterfaces: next });
   },
+  clearRecentInterfaces: () => {
+    try {
+      localStorage.removeItem(RECENT_KEY);
+    } catch {
+      /* private mode */
+    }
+    set({ recentInterfaces: [] });
+  },
+  removeRecentInterface: (key) => {
+    const next = get().recentInterfaces.filter((k) => k !== key);
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    } catch {
+      /* private mode */
+    }
+    set({ recentInterfaces: next });
+  },
   setDrawerWidth: (width) => {
     const clamped = Math.min(DRAWER_MAX, Math.max(DRAWER_MIN, Math.round(width)));
     set({ drawerWidth: clamped });
-    persistLayout(clamped, get().detailRatio);
+    persistLayout(clamped, get().detailRatio, get().inspectorWidth);
   },
   requestRename: (id) => set({ renameRequestId: id }),
   setVerticalAlign: (id, value) =>
     set((s) => ({ verticalAlign: { ...s.verticalAlign, [id]: value } })),
+  setShapeStyle: (id, patch) =>
+    set((s) => ({
+      shapeStyle: { ...s.shapeStyle, [id]: { ...s.shapeStyle[id], ...patch } },
+    })),
   groupElements: (ids) => {
     if (ids.length < 2) return;
     const key = `grp_${ids.join("|")}`;
@@ -189,24 +237,40 @@ export const useUiStore = create<UiStore>((set, get) => ({
   },
   toggleLocked: (ids) =>
     set((s) => {
-      const allLocked = ids.every((id) => s.locked.includes(id));
+      // A group locks and unlocks as one: a member cannot escape on its own.
+      const expanded = new Set<string>();
+      for (const id of ids) {
+        for (const member of Object.values(s.groups).find((m) => m.includes(id)) ?? [id]) {
+          expanded.add(member);
+        }
+      }
+      const targets = [...expanded];
+      const allLocked = targets.every((id) => s.locked.includes(id));
       return {
         locked: allLocked
-          ? s.locked.filter((id) => !ids.includes(id))
-          : [...new Set([...s.locked, ...ids])],
+          ? s.locked.filter((id) => !targets.includes(id))
+          : [...new Set([...s.locked, ...targets])],
       };
     }),
   isLocked: (id) => get().locked.includes(id),
   setDetailRatio: (ratio) => {
     const clamped = Math.min(0.7, Math.max(0.15, ratio));
     set({ detailRatio: clamped });
-    persistLayout(get().drawerWidth, clamped);
+    persistLayout(get().drawerWidth, clamped, get().inspectorWidth);
+  },
+  setInspectorWidth: (width) => {
+    const clamped = Math.min(INSPECTOR_MAX, Math.max(INSPECTOR_MIN, Math.round(width)));
+    set({ inspectorWidth: clamped });
+    persistLayout(get().drawerWidth, get().detailRatio, clamped);
   },
 }));
 
-function persistLayout(drawerWidth: number, detailRatio: number) {
+function persistLayout(drawerWidth: number, detailRatio: number, inspectorWidth: number) {
   try {
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ drawerWidth, detailRatio }));
+    localStorage.setItem(
+      LAYOUT_KEY,
+      JSON.stringify({ drawerWidth, detailRatio, inspectorWidth }),
+    );
   } catch {
     /* private mode: layout is a convenience, not state worth failing over */
   }

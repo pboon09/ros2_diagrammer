@@ -3,22 +3,52 @@ import { strings } from "../i18n/strings.js";
 import { resolveEndpointName } from "../model/resolve.js";
 import type {
   Annotation,
+  EdgeVisual,
   EdgeShape,
   EndpointRole,
-  SectionVisibility,
 } from "../model/types.js";
-import { useDocumentStore } from "../store/documentStore.js";
+import { transaction, useDocumentStore } from "../store/documentStore.js";
 import { COMPATIBLE_ROLES, ROLE_ORDER, roleColor } from "../flow/roles.js";
 import { putAsset } from "../store/db.js";
-import { ColorPicker } from "../ui/ColorPicker.tsx";
+import { ColorPicker, cssColor } from "../ui/ColorPicker.tsx";
+import {
+  AppearanceSection,
+  HORIZONTAL_OPTIONS,
+  IconGroup,
+  IconToggles,
+  TextStyleToolbar,
+  VERTICAL_OPTIONS,
+} from "./Appearance.tsx";
+import {
+  AlignCenter,
+  Plus,
+  ArrowLeft,
+  ArrowRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Type,
+} from "lucide-react";
+
+const KNOWN_TYPES = ["yaml", "yml", "urdf", "xacro", "pcd", "json", "py", "cpp", "cfg", "xml", "sdf"];
+
+/** bringup.launch.py reads as launch; map.yaml as yaml; anything else as other. */
+export function inferFileType(name: string): string {
+  const lower = name.toLowerCase();
+  if (/\.launch(\.[a-z]+)?$/.test(lower)) return "launch";
+  const suffix = lower.split(".").pop() ?? "";
+  if (suffix === lower) return "other";
+  if (suffix === "yml") return "yaml";
+  return KNOWN_TYPES.includes(suffix) ? suffix : "other";
+}
 import { useUiStore } from "../ui/uiStore.js";
+import { nextName } from "../ui/clipboard.js";
+import { fitToContent } from "../ui/fitToContent.js";
 import { alignElements, distributeElements } from "../ui/arrange.js";
 import { Segmented } from "../ui/primitives.tsx";
 import { InterfacePicker } from "./InterfacePicker.tsx";
 import type { InterfaceDatabase } from "../ui/interfaceRegistry.js";
 
 const SHAPES: EdgeShape[] = ["straight", "step", "smoothstep", "bezier"];
-const VISIBILITIES: SectionVisibility[] = ["auto", "always", "never"];
 
 function Field({
   label,
@@ -81,11 +111,15 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
     setEndpointRole: useDocumentStore((s) => s.setEndpointRole),
   };
   const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const [newPackageFor, setNewPackageFor] = useState<string | null>(null);
   const verticalAlign = useUiStore((s) => s.verticalAlign);
   const setVerticalAlign = useUiStore((s) => s.setVerticalAlign);
+  const shapeStyle = useUiStore((s) => s.shapeStyle);
+  const setShapeStyle = useUiStore((s) => s.setShapeStyle);
   const groupElements = useUiStore((s) => s.groupElements);
   const ungroupElements = useUiStore((s) => s.ungroupElements);
   const toggleLocked = useUiStore((s) => s.toggleLocked);
+  const locked = useUiStore((s) => s.locked);
 
   if (selection.length === 0) {
     return (
@@ -142,9 +176,17 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
 
         <div className="insp-row">
           <button className="btn" onClick={() => toggleLocked(selection)}>
-            {strings.editor.lock}
+            {selection.every((id) => locked.includes(id))
+              ? strings.editor.unlock
+              : strings.editor.lock}
           </button>
-          <button className="btn" onClick={() => store.deleteElements(selection)}>
+          <button
+            className="btn"
+            disabled={selection.every((sid) => locked.includes(sid))}
+            onClick={() =>
+              store.deleteElements(selection.filter((sid) => !locked.includes(sid)))
+            }
+          >
             {strings.editor.delete}
           </button>
         </div>
@@ -153,6 +195,16 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
   }
 
   const id = selection[0]!;
+  const lockRow = (
+    <div className="insp-row mt-2">
+      <button className="btn" onClick={() => fitToContent([id])}>
+        {strings.editor.fitToContent}
+      </button>
+      <button className="btn" onClick={() => toggleLocked([id])}>
+        {locked.includes(id) ? strings.editor.unlock : strings.editor.lock}
+      </button>
+    </div>
+  );
   const pkg = doc.packages.find((p) => p.id === id);
   const node = doc.nodes.find((n) => n.id === id);
   const device = doc.devices.find((d) => d.id === id);
@@ -208,6 +260,7 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
             onChange={(event) => store.updatePackage(pkg.id, { description: event.target.value })}
           />
         </label>
+        {lockRow}
         <button className="btn" onClick={() => store.deleteElements([pkg.id])}>Delete package</button>
       </div>
     );
@@ -231,25 +284,53 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
             store.updateNode(node.id, { namespaceOverride: value === "" ? null : value })
           }
         />
-        <label className="insp-field">
+        <div className="insp-field">
           <span className="panel-heading">Package</span>
-          <select
-            className="field"
-            value={node.packageId ?? ""}
-            onChange={(event) =>
-              store.updateNode(node.id, { packageId: event.target.value || null })
-            }
-          >
-            <option value="">{strings.panels.ungrouped}</option>
-            {doc.packages
-              .filter((p) => p.kind === "pkg")
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-          </select>
-        </label>
+          {newPackageFor === node.id ? (
+            <input
+              autoFocus
+              className="field"
+              placeholder={strings.panels.newPackageName}
+              onBlur={() => setNewPackageFor(null)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setNewPackageFor(null);
+                if (event.key !== "Enter") return;
+                const name = event.currentTarget.value.trim();
+                if (!name) return setNewPackageFor(null);
+                // Create and assign as one action, so one Ctrl+Z undoes both.
+                transaction(() => {
+                  const id = useDocumentStore.getState().addPackage({
+                    name: nextName(name, new Set(doc.packages.map((p) => p.name))),
+                  });
+                  useDocumentStore.getState().updateNode(node.id, { packageId: id });
+                });
+                setNewPackageFor(null);
+              }}
+            />
+          ) : (
+            <select
+              className="field"
+              value={node.packageId ?? ""}
+              onChange={(event) => {
+                if (event.target.value === "__new") {
+                  setNewPackageFor(node.id);
+                  return;
+                }
+                store.updateNode(node.id, { packageId: event.target.value || null });
+              }}
+            >
+              <option value="">{strings.panels.ungrouped}</option>
+              {doc.packages
+                .filter((p) => p.kind === "pkg")
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              <option value="__new">{strings.panels.newPackage}</option>
+            </select>
+          )}
+        </div>
         <label className="insp-field">
           <span className="panel-heading">{strings.panels.note}</span>
           <textarea
@@ -260,63 +341,29 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
           />
         </label>
 
-        <details className="advanced">
-          <summary className="panel-heading">Advanced</summary>
-        <label className="insp-field">
-          <span className="panel-heading">Language</span>
-          <select
-            className="field"
-            value={node.language}
-            onChange={(event) =>
-              store.updateNode(node.id, {
-                language: event.target.value as "python" | "cpp" | "both",
-              })
-            }
-          >
-            <option value="python">python</option>
-            <option value="cpp">cpp</option>
-            <option value="both">both</option>
-          </select>
-        </label>
-        </details>
 
-        {ROLE_ORDER.map((role) => (
-          <div key={role} className="mb-2">
+        {ROLE_ORDER.map((role) => {
+          const rows = endpoints.filter((e) => e.role === role);
+          return (
+          <div key={role} className="mb-3">
             <div className="flex items-center gap-2">
-              <span className="panel-heading" style={{ color: roleColor(role) }}>
+              <span
+                className="panel-heading insp-value"
+                style={{ color: roleColor(role), opacity: rows.length ? 1 : 0.55 }}
+              >
                 {strings.roles[role]}
               </span>
-              <select
-                className="field ml-auto"
-                style={{ width: 92, flex: "0 0 auto" }}
-                value={node.visual.sectionVisibility[role] ?? "auto"}
-                onChange={(event) =>
-                  store.updateNode(node.id, {
-                    visual: {
-                      ...node.visual,
-                      sectionVisibility: {
-                        ...node.visual.sectionVisibility,
-                        [role]: event.target.value as SectionVisibility,
-                      },
-                    },
-                  })
-                }
-              >
-                {VISIBILITIES.map((mode) => (
-                  <option key={mode} value={mode}>
-                    {mode}
-                  </option>
-                ))}
-              </select>
-              <button
-                className="btn btn-auto"
-                aria-label={`Add ${strings.roles[role]}`}
-                onClick={() => store.addEndpoint(node.id, role)}
-              >
-                +
-              </button>
+              <span className="icon-group ml-auto">
+                <button
+                  type="button"
+                  aria-label={`Add ${strings.roles[role]}`}
+                  title={`Add ${strings.roles[role]}`}
+                  onClick={() => store.addEndpoint(node.id, role)}
+                >
+                  <Plus size={16} />
+                </button>
+              </span>
             </div>
-
             {endpoints
               .filter((e) => e.role === role)
               .map((endpoint) => (
@@ -394,8 +441,10 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
                 </div>
               ))}
           </div>
-        ))}
+          );
+        })}
 
+        {lockRow}
         <button className="btn" onClick={() => store.deleteElements([node.id])}>Delete node</button>
       </div>
     );
@@ -420,6 +469,58 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
             }}
           />
         </label>
+        <AppearanceSection
+          color={`token:border-strong`}
+          onColor={() => undefined}
+          strokeWidth={shapeStyle[device.id]?.strokeWidth ?? 1}
+          onStrokeWidth={(strokeWidth) => setShapeStyle(device.id, { strokeWidth })}
+          lineStyle={
+            shapeStyle[device.id]?.lineStyle ??
+            (device.visual.frameStyle === "dashed" ? "dashed" : "solid")
+          }
+          onLineStyle={(lineStyle) => {
+            setShapeStyle(device.id, { lineStyle });
+            store.updateDevice(device.id, {
+              visual: {
+                ...device.visual,
+                frameStyle: lineStyle === "dashed" ? "dashed" : "solid",
+              },
+            });
+          }}
+        >
+          <div className="toolbar-row mt-2">
+            <IconGroup<"above" | "inside" | "below">
+              label={strings.panels.label}
+              value={device.visual.labelPosition}
+              onChange={(labelPosition) =>
+                store.updateDevice(device.id, {
+                  visual: { ...device.visual, labelPosition },
+                })
+              }
+              options={[
+                { value: "above", icon: ChevronsUpDown, label: "Label above" },
+                { value: "inside", icon: AlignCenter, label: "Label inside" },
+                { value: "below", icon: ChevronsDownUp, label: "Label below" },
+              ]}
+            />
+            <IconToggles
+              label={strings.panels.textStyle}
+              options={[
+                {
+                  id: "show",
+                  icon: Type,
+                  label: "Show label",
+                  active: device.visual.showLabel,
+                  onToggle: () =>
+                    store.updateDevice(device.id, {
+                      visual: { ...device.visual, showLabel: !device.visual.showLabel },
+                    }),
+                },
+              ]}
+            />
+          </div>
+        </AppearanceSection>
+        {lockRow}
         <button className="btn" onClick={() => store.deleteElements([device.id])}>Delete device</button>
       </div>
     );
@@ -428,8 +529,41 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
   if (file) {
     return (
       <div className="insp-section">
-        <Field label="Name" value={file.name} mono onCommit={(name) => store.updateFile(file.id, { name })} />
-        <Field label="Type" value={file.fileType} onCommit={(fileType) => store.updateFile(file.id, { fileType })} />
+        <Field
+          label="Name"
+          value={file.name}
+          mono
+          title={strings.panels.fileTypeHint}
+          onCommit={(name) =>
+            store.updateFile(file.id, { name, fileType: inferFileType(name) })
+          }
+        />
+        <div className="insp-field">
+          <span className="panel-heading">{strings.panels.icon}</span>
+          <span className="badge" style={{ background: cssColor(file.visual.color) }}>
+            {file.fileType}
+          </span>
+        </div>
+        <AppearanceSection
+          color={file.visual.color}
+          onColor={(color) => store.updateFile(file.id, { visual: { ...file.visual, color } })}
+          strokeWidth={shapeStyle[file.id]?.strokeWidth ?? 1}
+          onStrokeWidth={(strokeWidth) => setShapeStyle(file.id, { strokeWidth })}
+          lineStyle={
+            shapeStyle[file.id]?.lineStyle ??
+            (file.visual.borderStyle === "dashed" ? "dashed" : "solid")
+          }
+          onLineStyle={(lineStyle) => {
+            setShapeStyle(file.id, { lineStyle });
+            store.updateFile(file.id, {
+              visual: {
+                ...file.visual,
+                borderStyle: lineStyle === "dashed" ? "dashed" : "solid",
+              },
+            });
+          }}
+        />
+        {lockRow}
         <button className="btn" onClick={() => store.deleteElements([file.id])}>Delete file</button>
       </div>
     );
@@ -466,84 +600,76 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
         )}
         {annotation.kind === "text" && (
           <div className="insp-field">
-            <span className="panel-heading">Style</span>
-            <div className="flex gap-2 mt-1 flex-wrap" style={{ minWidth: 0 }}>
-              <button
-                className="btn btn-sm btn-auto"
-                aria-pressed={annotation.visual.fontWeight >= 700}
-                style={{
-                  fontWeight: 700,
-                  background:
-                    annotation.visual.fontWeight >= 700 ? "var(--surface-2)" : undefined,
-                }}
-                onClick={() =>
+            <span className="panel-heading">{strings.panels.textStyle}</span>
+            <div className="toolbar-row mt-1">
+              <TextStyleToolbar
+                bold={annotation.visual.fontWeight >= 700}
+                italic={annotation.visual.fontStyle === "italic"}
+                underline={annotation.visual.textDecoration === "underline"}
+                onToggleBold={() =>
                   patchVisual({ fontWeight: annotation.visual.fontWeight >= 700 ? 400 : 700 })
                 }
-              >
-                B
-              </button>
-              <button
-                className="btn btn-sm btn-auto"
-                aria-pressed={annotation.visual.fontStyle === "italic"}
-                style={{ fontStyle: "italic" }}
-                onClick={() =>
-                  patchVisual({ fontStyle:
-                        annotation.visual.fontStyle === "italic" ? "normal" : "italic" })
+                onToggleItalic={() =>
+                  patchVisual({
+                    fontStyle: annotation.visual.fontStyle === "italic" ? "normal" : "italic",
+                  })
                 }
-              >
-                I
-              </button>
-              <button
-                className="btn btn-sm btn-auto"
-                aria-pressed={annotation.visual.textDecoration === "underline"}
-                style={{ textDecoration: "underline" }}
-                onClick={() =>
-                  patchVisual({ textDecoration:
-                        annotation.visual.textDecoration === "underline"
-                          ? "none"
-                          : "underline" })
+                onToggleUnderline={() =>
+                  patchVisual({
+                    textDecoration:
+                      annotation.visual.textDecoration === "underline" ? "none" : "underline",
+                  })
                 }
-              >
-                U
-              </button>
+              />
+              <IconGroup<"left" | "center" | "right">
+                label={strings.editor.alignLeft}
+                value={annotation.visual.align}
+                onChange={(align) => patchVisual({ align })}
+                options={HORIZONTAL_OPTIONS}
+              />
+              <IconGroup<"top" | "middle" | "bottom">
+                label={strings.editor.alignTop}
+                value={verticalAlign[annotation.id] ?? "middle"}
+                onChange={(value) => setVerticalAlign(annotation.id, value)}
+                options={VERTICAL_OPTIONS}
+              />
+            </div>
+            <div className="insp-row mt-2">
               <input
                 className="field"
-                style={{ width: 64 }}
                 type="number"
                 min={8}
                 max={96}
                 aria-label="Font size"
                 value={annotation.visual.fontSize}
-                onChange={(event) =>
-                  patchVisual({ fontSize: Number(event.target.value) })
-                }
+                onChange={(event) => patchVisual({ fontSize: Number(event.target.value) })}
               />
               <ColorPicker
                 value={annotation.visual.color}
                 label="Text colour"
                 onChange={(color) => patchVisual({ color })}
               />
-              <Segmented<"left" | "center" | "right">
-                value={annotation.visual.align}
-                onChange={(align) => patchVisual({ align })}
-                options={[
-                  { value: "left", label: "Left" },
-                  { value: "center", label: "Centre" },
-                  { value: "right", label: "Right" },
-                ]}
-              />
-              <Segmented<"top" | "middle" | "bottom">
-                value={verticalAlign[annotation.id] ?? "middle"}
-                onChange={(value) => setVerticalAlign(annotation.id, value)}
-                options={[
-                  { value: "top", label: "Top" },
-                  { value: "middle", label: "Middle" },
-                  { value: "bottom", label: "Bottom" },
-                ]}
-              />
             </div>
           </div>
         )}
+
+        {annotation.kind === "frame" && (
+          <AppearanceSection
+            color={annotation.visual.borderColor}
+            onColor={(borderColor) => patchVisual({ borderColor })}
+            strokeWidth={shapeStyle[annotation.id]?.strokeWidth ?? 1}
+            onStrokeWidth={(strokeWidth) => setShapeStyle(annotation.id, { strokeWidth })}
+            lineStyle={
+              shapeStyle[annotation.id]?.lineStyle ??
+              (annotation.visual.borderStyle === "dashed" ? "dashed" : "solid")
+            }
+            onLineStyle={(lineStyle) => {
+              setShapeStyle(annotation.id, { lineStyle });
+              patchVisual({ borderStyle: lineStyle === "dashed" ? "dashed" : "solid" });
+            }}
+          />
+        )}
+
         {annotation.kind !== "image" && (
           <label className="insp-field">
             <span className="panel-heading">Rotation</span>
@@ -557,22 +683,8 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
             />
           </label>
         )}
+        {lockRow}
         <button className="btn" onClick={() => store.deleteElements([annotation.id])}>Delete</button>
-      </div>
-    );
-  }
-
-  if (connection) {
-    return (
-      <div className="insp-section">
-        <Field
-          label="Label"
-          value={connection.label ?? ""}
-          onCommit={(label) => store.updateConnection(connection.id, { label })}
-        />
-        <button className="btn" onClick={() => store.deleteElements([connection.id])}>
-          Delete connection
-        </button>
       </div>
     );
   }
@@ -584,8 +696,20 @@ function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape
   const doc = useDocumentStore((s) => s.doc);
   const setEdgeOverride = useDocumentStore((s) => s.setEdgeOverride);
   const clearEdgeOverride = useDocumentStore((s) => s.clearEdgeOverride);
-  const visual = doc.edgeOverrides[edgeKey];
-  if (!edgeKey.includes("->")) {
+  const connection = doc.connections.find((c) => c.id === edgeKey);
+  const visual = connection ? connection.visual : doc.edgeOverrides[edgeKey];
+  // A manual arrow keeps its style on the connection; a derived edge on the override.
+  const patch = (next: EdgeVisual) => {
+    if (connection) {
+      useDocumentStore
+        .getState()
+        .updateConnection(connection.id, { visual: { ...connection.visual, ...next } });
+    } else {
+      setEdgeOverride(edgeKey, next);
+    }
+  };
+
+  if (!connection && !edgeKey.includes("->")) {
     return (
       <p style={{ color: "var(--text-muted)" }}>
         {strings.panels.noSelection}
@@ -596,14 +720,25 @@ function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape
   return (
     <div className="insp-section">
       <div className="mono insp-value mb-2" style={{ color: "var(--text-muted)" }}>
-        {edgeKey}
+        {connection ? connection.label || strings.panels.arrow : edgeKey}
       </div>
+
+      {connection && (
+        <Field
+          label={strings.panels.label}
+          value={connection.label ?? ""}
+          onCommit={(label) =>
+            useDocumentStore.getState().updateConnection(connection.id, { label })
+          }
+        />
+      )}
+
       <label className="insp-field">
         <span className="panel-heading">Shape</span>
         <select
           className="field"
           value={visual?.shape ?? doc.settings.defaultEdgeShape}
-          onChange={(event) => setEdgeOverride(edgeKey, { shape: event.target.value as EdgeShape })}
+          onChange={(event) => patch({ shape: event.target.value as EdgeShape })}
         >
           {shapes.map((shape) => (
             <option key={shape} value={shape}>
@@ -612,14 +747,41 @@ function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape
           ))}
         </select>
       </label>
-      <label className="flex items-center gap-2 mb-3">
-        <input
-          type="checkbox"
-          checked={visual?.dashed ?? false}
-          onChange={(event) => setEdgeOverride(edgeKey, { dashed: event.target.checked })}
-        />
-        Dashed
-      </label>
+
+      <div className="insp-field">
+        <span className="panel-heading">{strings.panels.arrowheads}</span>
+        <div className="toolbar-row mt-1">
+          <IconToggles
+            label={strings.panels.arrowheads}
+            options={[
+              {
+                id: "start",
+                icon: ArrowLeft,
+                label: strings.panels.arrowStart,
+                active: visual?.arrowStart ?? false,
+                onToggle: () => patch({ arrowStart: !(visual?.arrowStart ?? false) }),
+              },
+              {
+                id: "end",
+                icon: ArrowRight,
+                label: strings.panels.arrowEnd,
+                active: visual?.arrowEnd ?? true,
+                onToggle: () => patch({ arrowEnd: !(visual?.arrowEnd ?? true) }),
+              },
+            ]}
+          />
+        </div>
+      </div>
+
+      <AppearanceSection
+        color={visual?.color ?? "token:text-muted"}
+        onColor={(color) => patch({ color })}
+        strokeWidth={visual?.strokeWidth ?? 1.5}
+        onStrokeWidth={(strokeWidth) => patch({ strokeWidth })}
+        lineStyle={visual?.dashed ? "dashed" : "solid"}
+        onLineStyle={(lineStyle) => patch({ dashed: lineStyle !== "solid" })}
+      />
+
       <label className="flex items-center gap-2 mb-3">
         <input
           type="checkbox"

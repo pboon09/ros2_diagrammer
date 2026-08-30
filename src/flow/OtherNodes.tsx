@@ -20,7 +20,7 @@ const SIDES = [
   { position: Position.Left, id: "l" },
 ] as const;
 
-function Handles() {
+export function Handles() {
   return (
     <>
       {SIDES.map(({ position, id }) => (
@@ -43,6 +43,20 @@ function Handles() {
       ))}
     </>
   );
+}
+
+/** Session-only stroke width and dotted variant; the model has nowhere to put them. */
+function useShapeStyle(id: string, fallbackStyle: "none" | "solid" | "dashed") {
+  const entry = useUiStore((s) => s.shapeStyle[id]);
+  const lineStyle = entry?.lineStyle ?? (fallbackStyle === "dashed" ? "dashed" : "solid");
+  return {
+    width: entry?.strokeWidth ?? 1,
+    lineStyle,
+    css:
+      fallbackStyle === "none"
+        ? "none"
+        : `${entry?.strokeWidth ?? 1}px ${lineStyle === "dotted" ? "dotted" : lineStyle}`,
+  };
 }
 
 /** Live gesture state: the shape follows the pointer, the store hears on release. */
@@ -81,6 +95,7 @@ export const DeviceNode = memo(({ data, selected }: NodeProps) => {
   const url = useAssetUrl(device.imageAssetId);
   const { frameStyle, showLabel, labelPosition } = device.visual;
   const live = useTransformPreview(device.visual.size);
+  const deviceStyle = useShapeStyle(device.id, device.visual.frameStyle);
   const size = live.size;
   const label = showLabel ? (
     <InlineEdit
@@ -95,6 +110,7 @@ export const DeviceNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div style={{ width: size.width }}>
       <TransformOverlay
+        elementId={device.id}
         selected={!!selected}
         minWidth={48}
         minHeight={48}
@@ -113,7 +129,9 @@ export const DeviceNode = memo(({ data, selected }: NodeProps) => {
           width: size.width,
           height: size.height,
           border:
-            frameStyle === "none" ? "none" : `1px ${frameStyle} var(--border-strong)`,
+            frameStyle === "none"
+              ? "none"
+              : `${deviceStyle.css} var(--border-strong)`,
           borderRadius: 6,
           outline: selected ? "2px solid var(--accent)" : "none",
           background: url ? "transparent" : "var(--surface-2)",
@@ -141,19 +159,21 @@ export const DeviceNode = memo(({ data, selected }: NodeProps) => {
 export const FileNode = memo(({ data, selected }: NodeProps) => {
   const file = (data as { file: DiagramFile }).file;
   const live = useTransformPreview(file.visual.size);
+  const fileStyle = useShapeStyle(file.id, file.visual.borderStyle);
   return (
     <div
       className="px-2 py-1.5 flex flex-col items-center justify-center"
       style={{
         width: live.size.width,
         height: live.size.height,
-        border: `1px ${file.visual.borderStyle} ${cssColor(file.visual.color)}`,
+        border: `${fileStyle.css} ${cssColor(file.visual.color)}`,
         borderRadius: 6,
         background: "var(--surface)",
         outline: selected ? "2px solid var(--accent)" : "none",
       }}
     >
       <TransformOverlay
+        elementId={file.id}
         selected={!!selected}
         minWidth={120}
         minHeight={48}
@@ -187,6 +207,7 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
   const url = useAssetUrl(annotation.imageAssetId);
   const live = useTransformPreview(v.size, v.rotation);
   const verticalAlign = useUiStore((s) => s.verticalAlign[annotation.id]);
+  const annotationStyle = useShapeStyle(annotation.id, annotation.visual.borderStyle);
   const base = {
     width: live.size.width,
     minHeight: live.size.height,
@@ -201,6 +222,7 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
 
   const overlay = (minWidth: number, minHeight: number, keepAspectRatio?: boolean) => (
     <TransformOverlay
+      elementId={annotation.id}
       selected={!!selected}
       minWidth={minWidth}
       minHeight={minHeight}
@@ -243,6 +265,7 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
         }}
       >
         <TransformOverlay
+          elementId={annotation.id}
           selected={!!selected}
           minWidth={60}
           minHeight={20}
@@ -282,7 +305,7 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
         border:
           v.borderStyle === "none"
             ? "none"
-            : `1px ${v.borderStyle} ${cssColor(v.borderColor)}`,
+            : `${annotationStyle.css} ${cssColor(v.borderColor)}`,
         borderRadius: v.borderRadius,
       }}
     >

@@ -12,7 +12,7 @@ import {
   exportPng,
   summariseJsonExport,
 } from "./io.js";
-import { exportSvg, svgDimensions } from "./svgExport.js";
+import { contentBounds, exportSvg, svgDimensions } from "./svgExport.js";
 import { ColorPicker } from "./ColorPicker.tsx";
 import { Segmented } from "./primitives.tsx";
 import { useDocumentStore } from "../store/documentStore.js";
@@ -106,13 +106,18 @@ export function ExportImageDialog({
 
   // Preview the exact output size, which depends on format, scale and padding.
   useEffect(() => {
-    const viewport = document.querySelector<HTMLElement>(".react-flow__viewport");
-    if (settings.format === "png" && viewport) {
-      const box = viewport.getBoundingClientRect();
+    if (settings.format === "png") {
+      const content = contentBounds(doc, {
+        padding: settings.padding,
+        selectionOnly: settings.selectionOnly,
+        selection,
+      });
       setDimensions(
-        `${Math.round((box.width + settings.padding * 2) * settings.scale)} × ${Math.round(
-          (box.height + settings.padding * 2) * settings.scale,
-        )} px`,
+        content
+          ? `${Math.round(content.width * settings.scale)} × ${Math.round(
+              content.height * settings.scale,
+            )} px`
+          : "—",
       );
       return;
     }
@@ -154,14 +159,18 @@ export function ExportImageDialog({
         });
         downloadText(`${safeName}.svg`, svg, "image/svg+xml");
       } else {
-        const url = await exportPng({
-          scale: settings.scale,
-          transparent: settings.transparent,
-          backgroundColor: settings.backgroundColor,
-          selectionOnly: settings.selectionOnly,
-          includeGrid: settings.includeGrid,
-          padding: settings.padding,
-        });
+        const url = await exportPng(
+          {
+            scale: settings.scale,
+            transparent: settings.transparent,
+            backgroundColor: settings.backgroundColor,
+            selectionOnly: settings.selectionOnly,
+            includeGrid: settings.includeGrid,
+            padding: settings.padding,
+          },
+          doc,
+          selection,
+        );
         downloadDataUrl(`${safeName}.png`, url);
       }
       onClose();

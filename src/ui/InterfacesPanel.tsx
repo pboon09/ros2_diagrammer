@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronRight, Mail, Workflow, X } from "lucide-react";
 import { strings } from "../i18n/strings.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import {
@@ -23,11 +23,14 @@ type Kind = "msg" | "srv" | "action";
 const ROW_HEIGHT = 30;
 
 type Row =
-  | { t: "section"; id: string; label: string }
+  | { t: "section"; id: string; label: string; clearable?: boolean }
+  | { t: "recent"; id: string; entry: InterfaceEntry; used: boolean }
   | { t: "header"; id: string; pkg: string; count: number; open: boolean }
   | { t: "entry"; id: string; entry: InterfaceEntry; used: boolean };
 
 export const INTERFACE_DRAG_TYPE = "application/ros-interface";
+
+const KIND_ICON = { msg: Mail, srv: ArrowLeftRight, action: Workflow } as const;
 
 export function InterfacesPanel({
   database,
@@ -74,10 +77,15 @@ export function InterfacesPanel({
         .map((key) => database.byKey.get(key))
         .filter((e): e is InterfaceEntry => !!e && e.kind === kind);
       if (recentEntries.length) {
-        out.push({ t: "section", id: "sec-recent", label: strings.panels.recentlyUsed });
+        out.push({
+          t: "section",
+          id: "sec-recent",
+          label: strings.panels.recentlyUsed,
+          clearable: true,
+        });
         for (const entry of recentEntries) {
           const key = typeString(entry);
-          out.push({ t: "entry", id: `r-${key}`, entry, used: usedTypes.has(key) });
+          out.push({ t: "recent", id: `r-${key}`, entry, used: usedTypes.has(key) });
         }
       }
     }
@@ -202,6 +210,17 @@ export function InterfacesPanel({
                     style={{ ...common, padding: "0 2px" }}
                   >
                     {row.label}
+                    {row.clearable && (
+                      <button
+                        className="tree-eye"
+                        style={{ marginLeft: "auto" }}
+                        aria-label={strings.panels.clearRecent}
+                        title={strings.panels.clearRecent}
+                        onClick={() => useUiStore.getState().clearRecentInterfaces()}
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
                   </div>
                 );
               }
@@ -231,6 +250,34 @@ export function InterfacesPanel({
               }
 
               const full = typeString(row.entry);
+              if (row.t === "recent") {
+                return (
+                  <div key={row.id} style={{ ...common, display: "flex" }}>
+                    <button
+                      data-iface-row
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData(INTERFACE_DRAG_TYPE, full);
+                        event.dataTransfer.effectAllowed = "copy";
+                      }}
+                      className={`menu-item mono${selected === row.id ? " is-selected" : ""}`}
+                      style={{ paddingLeft: 22 }}
+                      title={full}
+                      onClick={() => setSelected(row.id)}
+                    >
+                      <span className="truncate">{row.entry.name}</span>
+                    </button>
+                    <button
+                      className="tree-eye"
+                      aria-label={strings.panels.removeRecent}
+                      title={strings.panels.removeRecent}
+                      onClick={() => useUiStore.getState().removeRecentInterface(full)}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                );
+              }
               return (
                 <button
                   key={row.id}
@@ -257,6 +304,10 @@ export function InterfacesPanel({
                       }}
                     />
                   )}
+                  {(() => {
+                    const Icon = KIND_ICON[row.entry.kind];
+                    return <Icon size={13} style={{ flex: "0 0 auto", opacity: 0.7 }} />;
+                  })()}
                   <span className="truncate">{row.entry.name}</span>
                   {row.entry.local && (
                     <span className="badge" style={{ marginLeft: "auto" }}>

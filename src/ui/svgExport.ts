@@ -33,6 +33,36 @@ const escape = (text: string) =>
 
 const token = (value: string) => resolvedColor(value);
 
+/**
+ * The content rectangle both exporters use, so PNG and SVG agree on the frame
+ * they are drawing and only differ in how they draw it.
+ */
+export function contentBounds(
+  doc: DiagramDocument,
+  options: { padding: number; selectionOnly: boolean; selection: string[] },
+): { x: number; y: number; width: number; height: number } | null {
+  const keep = (id: string) => !options.selectionOnly || options.selection.includes(id);
+  const boxes: { x: number; y: number; w: number; h: number }[] = [];
+  for (const a of doc.annotations)
+    if (keep(a.id))
+      boxes.push({ x: a.visual.position.x, y: a.visual.position.y, w: a.visual.size.width, h: a.visual.size.height });
+  for (const d of doc.devices)
+    if (keep(d.id))
+      boxes.push({ x: d.visual.position.x, y: d.visual.position.y, w: d.visual.size.width, h: d.visual.size.height + 20 });
+  for (const f of doc.files)
+    if (keep(f.id))
+      boxes.push({ x: f.visual.position.x, y: f.visual.position.y, w: f.visual.size.width, h: f.visual.size.height });
+  for (const n of doc.nodes)
+    if (keep(n.id))
+      boxes.push({ x: n.visual.position.x, y: n.visual.position.y, w: n.visual.width, h: cardHeight(doc, n.id) });
+  if (boxes.length === 0) return null;
+  const minX = Math.min(...boxes.map((b) => b.x)) - options.padding;
+  const minY = Math.min(...boxes.map((b) => b.y)) - options.padding;
+  const maxX = Math.max(...boxes.map((b) => b.x + b.w)) + options.padding;
+  const maxY = Math.max(...boxes.map((b) => b.y + b.h)) + options.padding;
+  return { x: minX, y: minY, width: Math.round(maxX - minX), height: Math.round(maxY - minY) };
+}
+
 /** Height a node card occupies, mirroring what NodeCardNode renders. */
 function cardHeight(doc: DiagramDocument, nodeId: string) {
   const endpoints = doc.endpoints.filter((e) => e.nodeId === nodeId);

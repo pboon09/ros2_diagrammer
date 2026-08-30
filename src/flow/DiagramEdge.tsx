@@ -9,6 +9,7 @@ import {
   type EdgeProps,
 } from "@xyflow/react";
 import { cssColor } from "../ui/ColorPicker.tsx";
+import { useDocumentStore } from "../store/documentStore.js";
 import type { EdgeShape, EdgeVisual, Vec2 } from "../model/types.js";
 
 export interface DiagramEdgeData extends Record<string, unknown> {
@@ -106,14 +107,24 @@ function DiagramEdgeImpl(props: EdgeProps) {
         style={{
           stroke: color,
           strokeWidth: visual.strokeWidth ?? 1.5,
-          strokeDasharray: visual.dashed ? "6 4" : undefined,
+          strokeDasharray: visual.dashed
+            ? (visual.strokeWidth ?? 1.5) > 2
+              ? "10 6"
+              : "6 4"
+            : undefined,
         }}
       />
+      {/* This transparent path sits over React Flow's own hit area, so it has to
+          carry selection itself or an edge can never be inspected. */}
       <path
         d={segments.join(" ")}
         fill="none"
         stroke="transparent"
         strokeWidth={14}
+        onClick={(event) => {
+          event.stopPropagation();
+          useDocumentStore.getState().setSelection([props.id]);
+        }}
         onDoubleClick={insertWaypoint}
         style={{ cursor: "crosshair" }}
       />

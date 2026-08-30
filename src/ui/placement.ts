@@ -1,6 +1,7 @@
 import type { Size, Vec2 } from "../model/types.js";
 import { putAsset } from "../store/db.js";
 import { useDocumentStore } from "../store/documentStore.js";
+import { nextName } from "./clipboard.js";
 import type { Tool } from "./uiStore.js";
 
 /** Below this a drag reads as a click, so the default size wins. */
@@ -79,15 +80,28 @@ export function placeAt(tool: Tool, position: Vec2, size?: Size): string {
   const drawn = size && size.width >= MIN_DRAW && size.height >= MIN_DRAW ? size : null;
   switch (tool) {
     case "node":
-      return store.addNode(undefined, at);
+      return store.addNode(
+        { nodeName: nextName("new_node", new Set(store.doc.nodes.map((n) => n.nodeName))) },
+        at,
+      );
     case "device":
       return store.addDevice(
-        drawn ? { visual: { ...deviceDefaults, size: drawn } } : undefined,
+        drawn
+          ? {
+              name: nextName("New device", new Set(store.doc.devices.map((d) => d.name))),
+              visual: { ...deviceDefaults, size: drawn },
+            }
+          : { name: nextName("New device", new Set(store.doc.devices.map((d) => d.name))) },
         at,
       );
     case "file":
       return store.addFile(
-        drawn ? { visual: { ...fileDefaults, size: drawn } } : undefined,
+        drawn
+          ? {
+              name: nextName("config.yaml", new Set(store.doc.files.map((f) => f.name))),
+              visual: { ...fileDefaults, size: drawn },
+            }
+          : { name: nextName("config.yaml", new Set(store.doc.files.map((f) => f.name))) },
         at,
       );
     case "text":

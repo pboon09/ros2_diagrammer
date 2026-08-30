@@ -1,6 +1,8 @@
 import { useCallback } from "react";
 import { NodeResizer, type OnResize, type OnResizeEnd } from "@xyflow/react";
-import { RotateCw } from "lucide-react";
+import { Lock, RotateCw } from "lucide-react";
+import { useUiStore } from "../ui/uiStore.js";
+import { strings } from "../i18n/strings.js";
 
 /**
  * One selection overlay for every shape that has a stored size: eight resize
@@ -11,25 +13,34 @@ import { RotateCw } from "lucide-react";
 export function TransformOverlay({
   selected,
   minWidth,
+  maxWidth,
   minHeight,
   keepAspectRatio,
+  horizontalOnly,
   color,
   onResizeEnd,
   rotation,
   onRotate,
   onPreview,
+  elementId,
 }: {
   selected: boolean;
   minWidth: number;
+  maxWidth?: number;
   minHeight: number;
   keepAspectRatio?: boolean;
+  /** Cards only: left and right edges, no corners and no vertical handles. */
+  horizontalOnly?: boolean;
   color?: string;
   onResizeEnd: (size: { width: number; height: number }) => void;
   rotation?: number;
   onRotate?: (degrees: number) => void;
   /** Live gesture state, so the shape follows the pointer before the commit. */
   onPreview?: (preview: { size?: { width: number; height: number }; rotation?: number } | null) => void;
+  /** Given so a locked element can offer its own way out. */
+  elementId?: string;
 }) {
+  const locked = useUiStore((s) => (elementId ? s.locked.includes(elementId) : false));
   // The store hears once, on release, so the whole gesture is one undo step.
   const handleResize: OnResize = useCallback(
     (_event, params) =>
@@ -76,12 +87,44 @@ export function TransformOverlay({
     [onRotate, onPreview, rotation],
   );
 
+  if (locked && elementId) {
+    return (
+      <button
+        type="button"
+        className="lock-badge nodrag"
+        data-export-ignore
+        aria-label={strings.editor.unlock}
+        title={strings.editor.unlock}
+        onClick={(event) => {
+          event.stopPropagation();
+          useUiStore.getState().toggleLocked([elementId]);
+        }}
+      >
+        <Lock size={12} />
+      </button>
+    );
+  }
+
   return (
     <>
+      {horizontalOnly && <span className="width-only" data-export-ignore />}
+      {/* draw.io fits on a handle double-click; the same gesture here. */}
+      {selected && elementId && (
+        <span
+          className="fit-catcher"
+          data-export-ignore
+          onDoubleClick={(event) => {
+            event.stopPropagation();
+            void import("../ui/fitToContent.js").then((m) => m.fitToContent([elementId]));
+          }}
+        />
+      )}
       <NodeResizer
         isVisible={selected}
         minWidth={minWidth}
+        {...(maxWidth ? { maxWidth } : {})}
         minHeight={minHeight}
+        {...(horizontalOnly ? { shouldResize: (_e, p) => p.direction[0] !== 0 } : {})}
         {...(keepAspectRatio ? { keepAspectRatio: true } : {})}
         {...(color ? { color } : {})}
         onResize={handleResize}

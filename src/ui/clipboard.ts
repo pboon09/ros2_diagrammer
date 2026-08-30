@@ -1,8 +1,19 @@
-import { deduplicateName } from "../model/mergeImport.js";
 import type { DiagramDocument, Vec2 } from "../model/types.js";
 import { transaction, useDocumentStore } from "../store/documentStore.js";
 
 const OFFSET = 24;
+
+/**
+ * "lidar" becomes "lidar (1)", then "lidar (2)". One rule everywhere, replacing
+ * the model's _2/_3 convention for anything created inside the editor.
+ */
+export function nextName(name: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(name)) return name;
+  const base = name.replace(/ \(\d+\)$/, "");
+  let index = 1;
+  while (taken.has(`${base} (${index})`)) index += 1;
+  return `${base} (${index})`;
+}
 
 interface Clip {
   packages: DiagramDocument["packages"];
@@ -55,7 +66,7 @@ function insert(source: Clip, offset: Vec2): string[] {
     const packageIdMap = new Map<string, string>();
     for (const pkg of source.packages) {
       const { id: _id, ...rest } = pkg;
-      const name = deduplicateName(pkg.name, packageNames);
+      const name = nextName(pkg.name, packageNames);
       packageNames.add(name);
       const newId = store.addPackage({ ...rest, name }, {
         x: pkg.visual.position.x + offset.x,
@@ -67,7 +78,7 @@ function insert(source: Clip, offset: Vec2): string[] {
 
     for (const node of source.nodes) {
       const { id: _id, ...rest } = node;
-      const nodeName = deduplicateName(node.nodeName, nodeNames);
+      const nodeName = nextName(node.nodeName, nodeNames);
       nodeNames.add(nodeName);
       const newId = store.addNode(
         {
@@ -90,19 +101,25 @@ function insert(source: Clip, offset: Vec2): string[] {
       }
     }
 
+    const deviceNames = new Set(doc.devices.map((d) => d.name));
     for (const device of source.devices) {
       const { id: _id, ...rest } = device;
+      const name = nextName(device.name, deviceNames);
+      deviceNames.add(name);
       created.push(
-        store.addDevice(rest, {
+        store.addDevice({ ...rest, name }, {
           x: device.visual.position.x + offset.x,
           y: device.visual.position.y + offset.y,
         }),
       );
     }
+    const fileNames = new Set(doc.files.map((f) => f.name));
     for (const file of source.files) {
       const { id: _id, ...rest } = file;
+      const name = nextName(file.name, fileNames);
+      fileNames.add(name);
       created.push(
-        store.addFile(rest, {
+        store.addFile({ ...rest, name }, {
           x: file.visual.position.x + offset.x,
           y: file.visual.position.y + offset.y,
         }),

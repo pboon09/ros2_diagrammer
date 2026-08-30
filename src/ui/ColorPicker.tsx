@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Pipette } from "lucide-react";
 import { strings } from "../i18n/strings.js";
 import { Segmented } from "./primitives.tsx";
 
@@ -7,19 +8,16 @@ import { Segmented } from "./primitives.tsx";
  *   `token:accent` follows the theme, `#FD5E02` is fixed.
  * Anything unprefixed reads as a fixed hex, so older documents are unchanged.
  */
+/** Eight, chosen to cover neutral, brand and the four role families. */
 export const TOKENS = [
-  "accent",
   "text",
   "text-muted",
   "border-strong",
+  "accent",
   "publisher",
   "subscriber",
-  "serviceServer",
   "serviceClient",
-  "actionServer",
-  "actionClient",
   "error",
-  "warning",
 ] as const;
 
 const RECENT_KEY = "ros2diagrammer.recentColors";
@@ -38,6 +36,14 @@ export const resolvedColor = (value: string) =>
         .getPropertyValue(`--${value.slice(6)}`)
         .trim() || "#000000"
     : value;
+
+/** #abc becomes #aabbcc so the native colour input accepts it. */
+const expand = (hex: string) =>
+  /^#[0-9a-fA-F]{3}$/.test(hex)
+    ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`
+    : hex;
+
+const hasEyeDropper = typeof window !== "undefined" && "EyeDropper" in window;
 
 const readRecent = (): string[] => {
   try {
@@ -118,7 +124,7 @@ export function ColorPicker({
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(6, 1fr)",
+                gridTemplateColumns: "repeat(4, 1fr)",
                 gap: 6,
                 padding: 6,
               }}
@@ -131,7 +137,7 @@ export function ColorPicker({
                   title={token}
                   onClick={() => onChange(`token:${token}`)}
                   style={{
-                    height: 24,
+                    height: 28,
                     borderRadius: 4,
                     background: `var(--${token})`,
                     border:
@@ -148,20 +154,43 @@ export function ColorPicker({
                 <input
                   type="color"
                   className="field"
-                  style={{ width: 44, padding: 2 }}
+                  style={{ width: 40, flex: "0 0 40px", padding: 2 }}
                   aria-label={strings.editor.spectrum}
-                  value={isToken(value) ? resolvedColor(value) : value}
+                  value={isToken(value) ? resolvedColor(value) : expand(value)}
                   onChange={(event) => commitFixed(event.target.value)}
                 />
                 <input
                   className="field mono"
                   aria-label={strings.editor.hex}
-                  value={isToken(value) ? resolvedColor(value) : value}
+                  placeholder="#RRGGBB"
+                  defaultValue={isToken(value) ? resolvedColor(value) : value}
                   onChange={(event) => {
                     const next = event.target.value.trim();
-                    if (/^#[0-9a-fA-F]{6}$/.test(next)) commitFixed(next);
+                    // Both #RGB and #RRGGBB are accepted; the short form expands.
+                    if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(next)) {
+                      commitFixed(expand(next));
+                    }
                   }}
                 />
+                {hasEyeDropper && (
+                  <button
+                    type="button"
+                    className="btn btn-auto"
+                    aria-label={strings.editor.eyedropper}
+                    title={strings.editor.eyedropper}
+                    style={{ width: 32, flex: "0 0 32px", padding: 0 }}
+                    onClick={() => {
+                      void new (
+                        window as unknown as { EyeDropper: new () => { open: () => Promise<{ sRGBHex: string }> } }
+                      ).EyeDropper()
+                        .open()
+                        .then((result) => commitFixed(result.sRGBHex))
+                        .catch(() => undefined);
+                    }}
+                  >
+                    <Pipette size={15} />
+                  </button>
+                )}
               </div>
               {recent.length > 0 && (
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>

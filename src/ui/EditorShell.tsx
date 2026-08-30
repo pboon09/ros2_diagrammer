@@ -6,7 +6,14 @@ import type { DiagramDocument, EndpointRole, Vec2 } from "../model/types.js";
 import { useProblems } from "../panels/Problems.tsx";
 import { saveNow, transaction, useDocumentStore } from "../store/documentStore.js";
 import { countBySeverity } from "../validate.js";
+import type { ComponentType } from "react";
 import {
+  Box,
+  Cpu,
+  FileText,
+  Image as ImageIcon,
+  Square as SquareIcon,
+  Type,
   AlignCenterHorizontal,
   AlignCenterVertical,
   AlignEndHorizontal,
@@ -27,6 +34,7 @@ import {
   Pencil,
   Plus,
   Route,
+  Scaling,
   Scissors,
   SquareDashed,
   Trash2,
@@ -36,6 +44,7 @@ import {
 } from "lucide-react";
 import { ContextMenu, type MenuItem } from "./ContextMenu.tsx";
 import { alignElements, distributeElements } from "./arrange.js";
+import { fitToContent } from "./fitToContent.js";
 import { ExportImageDialog, ExportJsonDialog, MergeDialog } from "./dialogs.tsx";
 import { EndpointPalette } from "./EndpointPalette.tsx";
 import { InspectorPanel } from "./InspectorPanel.tsx";
@@ -121,6 +130,9 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
   const [mergeCandidate, setMergeCandidate] = useState<DiagramDocument | null>(null);
   const [showExport, setShowExport] = useState(false);
   const [showJsonExport, setShowJsonExport] = useState(false);
+  const [smallScreen, setSmallScreen] = useState(
+    () => window.innerWidth < 768 && localStorage.getItem("ros2diagrammer.smallNotice") !== "seen",
+  );
   const [toast, setToast] = useState<string | null>(null);
   const [palette, setPalette] = useState<{ endpointId: string; role: EndpointRole } | null>(
     null,
@@ -224,7 +236,7 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
         // Inside a field Ctrl/Cmd+A keeps its normal meaning.
         if (typing) return;
         event.preventDefault();
-        const hidden = useUiStore.getState().hiddenIds;
+        const ui = useUiStore.getState();
         setSelection(
           [
             ...doc.packages.map((p) => p.id),
@@ -232,13 +244,17 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
             ...doc.devices.map((d) => d.id),
             ...doc.files.map((f) => f.id),
             ...doc.annotations.map((a) => a.id),
-          ].filter((id) => !hidden.has(id)),
+          ].filter((id) => !ui.hiddenIds.has(id) && !ui.isLocked(id)),
         );
         return;
       }
       if (typing || meta) return;
 
       const ui = useUiStore.getState();
+      if (event.key.toLowerCase() === "l" && selection.length) {
+        ui.toggleLocked(selection);
+        return;
+      }
       if (event.key === "[") ui.toggleDrawer();
       else if (event.key === "]") ui.setInspectorPinned(!ui.inspectorPinned);
       else if (event.key === "Escape") {
@@ -246,7 +262,8 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
         ui.closeMenu();
         setSelection([]);
       } else if (event.key === "Delete" || event.key === "Backspace") {
-        if (selection.length) deleteElements(selection);
+        const unlocked = selection.filter((id) => !useUiStore.getState().isLocked(id));
+        if (unlocked.length) deleteElements(unlocked);
       } else {
         const tool = SHORTCUT_TOOLS[event.key.toLowerCase()];
         if (tool) ui.arm(tool);
@@ -287,17 +304,30 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
     const at = contextMenu.flowPosition;
 
     if (contextMenu.target.kind === "pane") {
-      const add = (tool: Tool): MenuItem => ({
-        id: `add-${tool}`,
-        label: `${strings.editor.addPrefix} ${strings.add[tool]}`,
-        icon: <Plus size={ICON} />,
-        onSelect: () => placeAt(tool, at),
-      });
+      // Same icon as the tool rail, so the two surfaces read as one vocabulary.
+      const TOOL_ICON: Record<Tool, ComponentType<{ size?: number }>> = {
+        node: Box,
+        device: Cpu,
+        file: FileText,
+        text: Type,
+        image: ImageIcon,
+        frame: SquareIcon,
+      };
+      const add = (tool: Tool): MenuItem => {
+        const Icon = TOOL_ICON[tool];
+        return {
+          id: `add-${tool}`,
+          label: `${strings.editor.addPrefix} ${strings.add[tool]}`,
+          icon: <Icon size={ICON} />,
+          onSelect: () => placeAt(tool, at),
+        };
+      };
       return [
         add("node"),
         add("device"),
         add("file"),
         add("text"),
+        add("image"),
         add("frame"),
         { id: "s1", label: "", separator: true },
         {
@@ -360,6 +390,7 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
       items.push({
         id: "cut",
         label: strings.editor.cut,
+        disabled: allLocked,
         icon: <Scissors size={ICON} />,
         shortcut: "⌘X",
         onSelect: () => cutElements(targets),
@@ -425,6 +456,12 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
         });
       }
 
+      items.push({
+        id: "fit",
+        label: strings.editor.fitToContent,
+        icon: <Scaling size={ICON} />,
+        onSelect: () => fitToContent(targets),
+      });
       items.push({
         id: "lock",
         label: allLocked ? strings.editor.unlock : strings.editor.lock,
@@ -501,7 +538,9 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
         label: strings.editor.delete,
         icon: <Trash2 size={ICON} />,
         shortcut: "Del",
-        onSelect: () => deleteElements([id]),
+        disabled: allLocked,
+        title: allLocked ? strings.editor.lockedHint : undefined,
+        onSelect: () => deleteElements(targets.filter((t) => !ui.isLocked(t))),
       });
 
       if (node) {
@@ -706,6 +745,21 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
           hasSelection={selection.length > 0}
           onClose={() => setShowExport(false)}
         />
+      )}
+
+      {smallScreen && (
+        <div className="small-screen-notice overlay-panel" role="status">
+          {strings.editor.smallScreen}
+          <button
+            className="btn btn-sm btn-auto"
+            onClick={() => {
+              localStorage.setItem("ros2diagrammer.smallNotice", "seen");
+              setSmallScreen(false);
+            }}
+          >
+            {strings.editor.dismiss}
+          </button>
+        </div>
       )}
 
       {toast && (

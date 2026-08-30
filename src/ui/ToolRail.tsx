@@ -1,4 +1,5 @@
-import { Box, Cpu, FileText, Image, MousePointer2, Square, Type } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Box, Cpu, FileText, Image, MoreHorizontal, MousePointer2, Square, Type } from "lucide-react";
 import type { ComponentType } from "react";
 import { strings } from "../i18n/strings.js";
 import { Button, Tooltip } from "./primitives.tsx";
@@ -16,13 +17,33 @@ const TOOLS: { tool: Tool; icon: ComponentType<{ size?: number }>; shortcut: str
 export function ToolRail() {
   const armedTool = useUiStore((s) => s.armedTool);
   const arm = useUiStore((s) => s.arm);
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 768);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const onResize = () => setNarrow(window.innerWidth < 768);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   return (
     <nav
-      className="overlay tool-rail"
+      className={`overlay tool-rail${narrow && !open ? " is-collapsed" : ""}`}
       style={{ top: 48, left: 0, bottom: 32 }}
       aria-label={strings.editor.tools}
     >
+      {narrow && (
+        <span className="rail-more">
+          <Button
+            variant="icon"
+            aria-label={strings.editor.tools}
+            active={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <MoreHorizontal size={17} />
+          </Button>
+        </span>
+      )}
       <Tooltip label={strings.editor.select} shortcut="Esc">
         <Button
           variant="icon"

@@ -3,6 +3,7 @@ import { writeCanonical } from "../model/canonicalWriter.js";
 import { readDocument } from "../model/schema.js";
 import type { DiagramDocument } from "../model/types.js";
 import { db } from "../store/db.js";
+import { contentBounds } from "./svgExport.js";
 
 const blobToDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -119,7 +120,11 @@ const cssVar = (name: string) =>
  * Exports the flow viewport. UI chrome (minimap, controls, handles, selection
  * rings, waypoint dots) is filtered out rather than hidden by CSS.
  */
-export async function exportPng(options: PngOptions): Promise<string> {
+export async function exportPng(
+  options: PngOptions,
+  doc?: DiagramDocument,
+  selection: string[] = [],
+): Promise<string> {
   const viewport = document.querySelector<HTMLElement>(".react-flow__viewport");
   if (!viewport) throw new Error("Canvas is not mounted.");
 
@@ -128,8 +133,28 @@ export async function exportPng(options: PngOptions): Promise<string> {
     : viewport.getBoundingClientRect();
   if (!bounds) throw new Error("Nothing is selected.");
 
+  // Frame the same content rectangle the SVG uses, so both report one size.
+  const content = doc
+    ? contentBounds(doc, {
+        padding: options.padding,
+        selectionOnly: options.selectionOnly,
+        selection,
+      })
+    : null;
+  const framing = content
+    ? {
+        width: Math.round(content.width * options.scale),
+        height: Math.round(content.height * options.scale),
+        style: {
+          transform: `scale(${options.scale}) translate(${-content.x}px, ${-content.y}px)`,
+          transformOrigin: "top left",
+        },
+        pixelRatio: 1,
+      }
+    : { pixelRatio: options.scale };
+
   return toPng(viewport, {
-    pixelRatio: options.scale,
+    ...framing,
     ...(options.transparent
       ? {}
       : { backgroundColor: options.backgroundColor || cssVar("--bg-canvas") }),

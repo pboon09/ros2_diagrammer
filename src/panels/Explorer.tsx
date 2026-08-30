@@ -1,13 +1,12 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Eye, EyeOff, FolderPlus, Plus, Trash2 } from "lucide-react";
 import { strings } from "../i18n/strings.js";
-import { resolveEndpointName } from "../model/resolve.js";
 import type { Endpoint, EndpointRole } from "../model/types.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import { InlineEdit } from "../flow/InlineEdit.tsx";
 import { useUiStore } from "../ui/uiStore.js";
+import { nextName } from "../ui/clipboard.js";
 import { Button, Tooltip } from "../ui/primitives.tsx";
-import { ROLE_ORDER, roleColor } from "../flow/roles.js";
 
 export interface ExplorerProps {
   hiddenIds: Set<string>;
@@ -78,7 +77,9 @@ export function Explorer({
             variant="icon"
             aria-label={strings.panels.addPackage}
             onClick={() => {
-              const id = addPackage();
+              const id = addPackage({
+                name: nextName("new_package", new Set(doc.packages.map((p) => p.name))),
+              });
               useUiStore.getState().requestRename(id);
             }}
           >
@@ -90,7 +91,9 @@ export function Explorer({
             variant="icon"
             aria-label={strings.panels.addNode}
             onClick={() => {
-              const id = addNode();
+              const id = addNode({
+                nodeName: nextName("new_node", new Set(doc.nodes.map((n) => n.nodeName))),
+              });
               useUiStore.getState().requestRename(id);
             }}
           >
@@ -151,7 +154,13 @@ export function Explorer({
                       onClick={(event) => {
                         event.stopPropagation();
                         // Created inside this package and straight into rename.
-                        const id = addNode({ packageId: group.id });
+                        const id = addNode({
+                          packageId: group.id,
+                          nodeName: nextName(
+                            "new_node",
+                            new Set(doc.nodes.map((n) => n.nodeName)),
+                          ),
+                        });
                         useUiStore.getState().requestRename(id);
                       }}
                     >
@@ -186,13 +195,12 @@ export function Explorer({
               {!isCollapsed && (
                 <ul>
                   {members.map((node) => {
-                    const nodeCollapsed = collapsed.has(node.id);
                     const nodeEndpoints = doc.endpoints.filter(
                       (e) => e.nodeId === node.id && matches(e),
                     );
                     if (query.trim() && nodeEndpoints.length === 0) return null;
                     return (
-                      <li key={node.id} role="treeitem" aria-expanded={!nodeCollapsed}>
+                      <li key={node.id} role="treeitem">
                         <div
                           className={`tree-row${selection.includes(node.id) ? " is-selected" : ""}`}
                           style={{ "--depth": 1 } as React.CSSProperties}
@@ -202,20 +210,7 @@ export function Explorer({
                           }
                           onClick={() => setSelection([node.id])}
                         >
-                          <button
-                            className="tree-chevron"
-                            aria-label={nodeCollapsed ? "Expand" : "Collapse"}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              toggleCollapse(node.id);
-                            }}
-                          >
-                            {nodeCollapsed ? (
-                              <ChevronRight size={13} />
-                            ) : (
-                              <ChevronDown size={13} />
-                            )}
-                          </button>
+                          <span className="tree-chevron" />
                           <InlineEdit
                             className="tree-name"
                             elementId={node.id}
@@ -252,63 +247,6 @@ export function Explorer({
                           </button>
                         </div>
 
-                        {!nodeCollapsed && (
-                          <ul>
-                            {ROLE_ORDER.map((role: EndpointRole) => {
-                              const rows = nodeEndpoints.filter((e) => e.role === role);
-                              if (rows.length === 0) return null;
-                              return (
-                                <li key={role}>
-                                  <div
-                                    className="tree-row tree-role"
-                                    style={{ "--depth": 2, color: roleColor(role) } as React.CSSProperties}
-                                  >
-                                    <span className="tree-chevron" />
-                                    <span className="tree-name">{strings.roles[role]}</span>
-                                    <span className="tree-count">{rows.length}</span>
-                                    <span className="tree-actions" />
-                                    <span className="tree-eye" />
-                                  </div>
-                                  <ul>
-                                    {rows.map((endpoint) => {
-                                      const resolved = resolveEndpointName(
-                                        endpoint,
-                                        node,
-                                        node.packageId
-                                          ? (packagesById.get(node.packageId) ?? null)
-                                          : null,
-                                      );
-                                      return (
-                                        <li key={endpoint.id}>
-                                          <div
-                                            className="tree-row"
-                                            style={{ "--depth": 3 } as React.CSSProperties}
-                                          >
-                                            <span className="tree-chevron" />
-                                            <span
-                                              className="tree-leaf truncate"
-                                              title={`${resolved} : ${endpoint.interface}`}
-                                            >
-                                              {resolved}
-                                            </span>
-                                            <button
-                                              className="tree-count tree-action"
-                                              onClick={() => onIsolate(resolved)}
-                                            >
-                                              {strings.panels.isolate}
-                                            </button>
-                                            <span className="tree-actions" />
-                                            <span className="tree-eye" />
-                                          </div>
-                                        </li>
-                                      );
-                                    })}
-                                  </ul>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
                       </li>
                     );
                   })}

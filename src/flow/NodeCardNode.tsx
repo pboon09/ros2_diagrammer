@@ -1,6 +1,8 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import { useDocumentStore } from "../store/documentStore.js";
 import { InlineEdit } from "./InlineEdit.tsx";
+import { Handles } from "./OtherNodes.tsx";
+import { TransformOverlay } from "./TransformOverlay.tsx";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { strings } from "../i18n/strings.js";
 import { resolveEndpointName } from "../model/resolve.js";
@@ -82,22 +84,38 @@ function Row({
   );
 }
 
+/** Cards resize in width only: their height follows the endpoint list. */
+const CARD_MIN = 260;
+const CARD_MAX = 520;
+
 function NodeCardNodeImpl({ data, selected }: NodeProps) {
   const cardData = data as NodeCardData;
   const { node, pkg, endpoints } = cardData;
+  const [previewWidth, setPreviewWidth] = useState<number | null>(null);
+  const width = Math.min(CARD_MAX, Math.max(CARD_MIN, previewWidth ?? node.visual.width));
   const namespace =
     node.namespaceOverride != null ? node.namespaceOverride : (pkg?.namespace ?? "");
 
   return (
     <div
       className={`node-card ${selected ? "is-selected" : ""}`}
-      style={{
-        // Content drives the width; the stored value is the manual override.
-        width: node.visual.width,
-        minWidth: 260,
-        maxWidth: 520,
-      }}
+      style={{ width, minWidth: CARD_MIN, maxWidth: CARD_MAX }}
     >
+      <TransformOverlay
+        elementId={node.id}
+        selected={!!selected}
+        minWidth={CARD_MIN}
+        maxWidth={CARD_MAX}
+        minHeight={40}
+        horizontalOnly
+        onPreview={(preview) => setPreviewWidth(preview?.size?.width ?? null)}
+        onResizeEnd={(size) => {
+          setPreviewWidth(null);
+          useDocumentStore.getState().updateNode(node.id, {
+            visual: { ...node.visual, width: size.width },
+          });
+        }}
+      />
       <div className="px-3 py-2">
         <div
           className="brand"
@@ -188,8 +206,8 @@ function NodeCardNodeImpl({ data, selected }: NodeProps) {
           </div>
         )}
 
-      <Handle type="target" position={Position.Left} id="node-in" style={{ opacity: 0 }} />
-      <Handle type="source" position={Position.Right} id="node-out" style={{ opacity: 0 }} />
+      {/* Same four-sided set the shapes use, so an arrow attaches to a card too. */}
+      <Handles />
     </div>
   );
 }

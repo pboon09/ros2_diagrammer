@@ -36,36 +36,36 @@
   --text-muted: #58606c;
   --accent: #fd5e02;
 
-  --publisher: #0f7a57;
-  --subscriber: #0e6e8c;
-  --serviceServer: #1d5aa0;
-  --serviceClient: #5b4bc4;
-  --actionServer: #b05814;
-  --actionClient: #9a3b6b;
+  --publisher: #2d7d6a;
+  --subscriber: #2c6e8f;
+  --serviceServer: #4a5d8f;
+  --serviceClient: #6b5f94;
+  --actionServer: #96613a;
+  --actionClient: #8b5366;
   --error: #c0392b;
   --warning: #b47500;
 }
 
 /* Warm neutral dark theme: lifted off black so it reads as a surface, not a void. */
 [data-theme="dark"] {
-  --bg: #15161a;
-  --bg-canvas: #121316;
-  --dot: #2b2d34;
-  --surface: #1c1e23;
-  --surface-2: #24262d;
-  --border: #2f323a;
-  --border-strong: #454955;
-  --text: #ece9e4;
-  --text-muted: #a49f97;
-  --accent: #ff7a3d;
+  --bg: #22242a;
+  --bg-canvas: #1d1f24;
+  --dot: #343842;
+  --surface: #2a2d34;
+  --surface-2: #333740;
+  --border: #3d424c;
+  --border-strong: #525865;
+  --text: #e4e6ea;
+  --text-muted: #9ba3af;
+  --accent: #f5793b;
 
-  --publisher: #3fd9a4;
-  --subscriber: #4fc9ec;
-  --serviceServer: #6fa8e8;
-  --serviceClient: #a79bf5;
-  --actionServer: #f0a055;
-  --actionClient: #ee93c0;
-  --error: #ff7b6b;
+  --publisher: #7fcdb8;
+  --subscriber: #7bc0dc;
+  --serviceServer: #9aacdd;
+  --serviceClient: #b4a7e0;
+  --actionServer: #dba97b;
+  --actionClient: #d49bae;
+  --error: #ff8f80;
   --warning: #f5c453;
 }
 
@@ -73,6 +73,32 @@ html,
 body,
 #root {
   height: 100%;
+}
+
+/* Every scrollable surface follows the theme, not the platform default. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--border-strong) 60%, var(--text));
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 body {
@@ -243,6 +269,108 @@ body {
   gap: 8px;
   margin-top: 12px;
   min-width: 0;
+}
+
+/* ---------- responsive: sheet below 1024, popover rail below 768 ---------- */
+
+@media (max-width: 1023px) {
+  /* The inspector stops being a column and becomes a sheet over the canvas. */
+  .inspector-panel {
+    width: min(360px, 92vw) !important;
+    box-shadow: -12px 0 32px -20px rgb(0 0 0 / 0.5);
+  }
+  .inspector-resizer {
+    display: none;
+  }
+  aside.overlay-panel.flex.flex-col.p-2 {
+    width: calc(100vw - 48px) !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .tool-rail {
+    width: 44px;
+  }
+  /* Only the first control stays; the rest live in the popover. */
+  .tool-rail.is-collapsed > *:not(.rail-more) {
+    display: none;
+  }
+  .inspector-panel {
+    width: 100vw !important;
+    left: 0;
+    right: 0;
+  }
+  aside.overlay-panel.flex.flex-col.p-2 {
+    left: 0 !important;
+    width: 100vw !important;
+  }
+}
+
+.rail-popover {
+  position: absolute;
+  left: 48px;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  z-index: 40;
+}
+
+.small-screen-notice {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 44px;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+/* Touch: every handle keeps a 44px target through its invisible padding. */
+@media (pointer: coarse) {
+  .react-flow__resize-control.handle::after {
+    inset: calc(-17px / var(--rf-zoom, 1));
+  }
+  /* Sits under the resize controls so their double-click reaches it. */
+.fit-catcher {
+  position: absolute;
+  inset: -6px;
+  pointer-events: auto;
+  z-index: 1;
+}
+
+.lock-badge {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  z-index: 6;
+}
+.lock-badge:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.rotate-handle::after {
+    inset: calc(-12px / var(--rf-zoom, 1));
+  }
+  .shape-handle {
+    opacity: 1;
+  }
 }
 
 /* ---------- explorer tree: one 28px row, one 8px grid, every depth ---------- */
@@ -418,18 +546,84 @@ body {
   outline-offset: 2px;
 }
 
-.rotate-handle {
+/* A card's height follows its endpoints, so only the side edges may be dragged. */
+.width-only ~ .react-flow__resize-control.handle,
+.width-only ~ .react-flow__resize-control.line.top,
+.width-only ~ .react-flow__resize-control.line.bottom {
+  display: none;
+}
+
+/* K7: 10px visual, 20px hit area, constant on screen at any zoom. */
+.react-flow__resize-control.handle {
+  width: calc(10px / var(--rf-zoom, 1));
+  height: calc(10px / var(--rf-zoom, 1));
+  border-radius: 2px;
+  border: 1px solid var(--surface);
+  background: var(--accent);
+}
+.react-flow__resize-control.handle::after {
+  content: "";
   position: absolute;
-  top: -30px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 20px;
-  height: 20px;
+  inset: calc(-5px / var(--rf-zoom, 1));
+}
+.react-flow__resize-control.line {
+  border-width: calc(1px / var(--rf-zoom, 1));
+}
+/* The side edges of a card get a grab area even though they are lines. */
+.width-only ~ .react-flow__resize-control.line.left,
+.width-only ~ .react-flow__resize-control.line.right {
+  width: calc(10px / var(--rf-zoom, 1));
+  border-color: var(--accent);
+  cursor: ew-resize;
+}
+
+/* Sits under the resize controls so their double-click reaches it. */
+.fit-catcher {
+  position: absolute;
+  inset: -6px;
+  pointer-events: auto;
+  z-index: 1;
+}
+
+.lock-badge {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 22px;
+  height: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  z-index: 6;
+}
+.lock-badge:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.rotate-handle::after {
+  content: "";
+  position: absolute;
+  /* 44px of touch target, whatever the zoom. */
+  inset: calc(-12px / var(--rf-zoom, 1));
+}
+.rotate-handle {
+  position: absolute;
+  top: calc(-24px / var(--rf-zoom, 1));
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(20px / var(--rf-zoom, 1));
+  height: calc(20px / var(--rf-zoom, 1));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: calc(1px / var(--rf-zoom, 1)) solid var(--accent);
   background: var(--surface);
   color: var(--accent);
   cursor: grab;
@@ -517,6 +711,51 @@ body {
   height: 26px;
   padding: 0 8px;
   font-size: 12px;
+}
+
+/* Compact icon toolbar: one row of 28px squares joined by hairlines. */
+.icon-group {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  overflow: hidden;
+  flex: 0 0 auto;
+  background: var(--surface);
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+}
+.icon-group > button {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+  flex: 0 0 auto;
+}
+.icon-group > button:first-child {
+  border-left: 0;
+}
+.icon-group > button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+/* Active reads as a filled state, so it is legible without hovering. */
+.icon-group > button.is-active {
+  background: color-mix(in srgb, var(--brand-500) 18%, var(--surface));
+  color: var(--accent);
+}
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
 }
 
 .segmented {
@@ -682,6 +921,19 @@ body {
 }
 .split-divider:hover::after {
   background: var(--accent);
+}
+
+.inspector-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 21;
+}
+.inspector-resizer:hover {
+  background: color-mix(in srgb, var(--brand-500) 30%, transparent);
 }
 
 .drawer-resizer {
