@@ -568,7 +568,7 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
       if (existing) updateConnection(id, { visual: { ...existing.visual, ...next } });
     };
     return [
-      ...(["straight", "step", "smoothstep", "bezier"] as const).map((shape) => ({
+      ...(["smoothstep", "step"] as const).map((shape) => ({
         id: `shape-${shape}`,
         label: `${strings.editor.shape} ${shape}`,
         icon: <Route size={ICON} />,

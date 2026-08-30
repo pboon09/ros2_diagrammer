@@ -12,6 +12,7 @@ import {
 } from "@xyflow/react";
 import { anchorPoint, nearestAnchor, rowSnapOffsets, snapOffset } from "./anchors.js";
 import { cssColor } from "../ui/ColorPicker.tsx";
+import { strings } from "../i18n/strings.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import type { EdgeShape, EdgeVisual, HandleSide, Vec2 } from "../model/types.js";
 
@@ -77,13 +78,24 @@ const buildPath = (
  */
 function DiagramEdgeImpl(props: EdgeProps) {
   const { screenToFlowPosition } = useReactFlow();
+  // Read from the document rather than taking `selected` as a prop: putting it
+  // on the edge objects would make their memo depend on the selection.
+  const isSelected = useDocumentStore((s) => s.selection.includes(props.id));
   const [dragged, setDragged] = useState<{ index: number; x: number; y: number } | null>(null);
+  const [pending, setPending] = useState<Vec2[] | null>(null);
+  // A live anchor drag previews here; the store hears once, on release.
+  const [anchorDrag, setAnchorDrag] = useState<{
+    end: "source" | "target";
+    side: Exclude<HandleSide, "auto">;
+    offset: number;
+  } | null>(null);
   const data = props.data as DiagramEdgeData | undefined;
   const visual = data?.visual ?? {};
   const shape: EdgeShape = visual.shape ?? "smoothstep";
   // Zero means no line at all, the same way it means no border on a shape.
   const width = visual.strokeWidth ?? 1.5;
-  const stored = visual.waypoints ?? [];
+  // While a new point is being dragged in, it is not in the store yet.
+  const stored = pending ?? visual.waypoints ?? [];
   // The dragged point follows the pointer; the rest come from the store.
   const waypoints = dragged
     ? stored.map((w, i) => (i === dragged.index ? { x: dragged.x, y: dragged.y } : w))
@@ -91,12 +103,14 @@ function DiagramEdgeImpl(props: EdgeProps) {
 
   // Anchors come from the element rects and the stored offsets, not from the
   // handle's own position, so a line can attach anywhere along a side.
-  const source = useAnchor(props.source, visual.sourceHandle, visual.sourceOffset, {
+  const liveSource = anchorDrag?.end === "source" ? anchorDrag : null;
+  const liveTarget = anchorDrag?.end === "target" ? anchorDrag : null;
+  const source = useAnchor(props.source, liveSource?.side ?? visual.sourceHandle, liveSource?.offset ?? visual.sourceOffset, {
     x: props.sourceX,
     y: props.sourceY,
     position: props.sourcePosition,
   });
-  const target = useAnchor(props.target, visual.targetHandle, visual.targetOffset, {
+  const target = useAnchor(props.target, liveTarget?.side ?? visual.targetHandle, liveTarget?.offset ?? visual.targetOffset, {
     x: props.targetX,
     y: props.targetY,
     position: props.targetPosition,
@@ -119,7 +133,7 @@ function DiagramEdgeImpl(props: EdgeProps) {
     labelX = x + r * 0.75;
     labelY = y;
   }
-  const orthogonal = shape === "step" || shape === "smoothstep";
+  const orthogonal = shape !== "straight";
   for (let i = 0; !isLoop && i < points.length - 1; i += 1) {
     const first = i === 0;
     const last = i === points.length - 2;
@@ -148,14 +162,53 @@ function DiagramEdgeImpl(props: EdgeProps) {
   }
 
   const color = cssColor(visual.color ?? "token:text-muted");
-  const insertWaypoint = (event: React.MouseEvent) => {
+
+  /**
+   * Grab the line — anywhere on it, or by one of its segment grips — and pull:
+   * that segment follows the pointer and the route recalculates around it. The
+   * store hears once, on release, so the gesture is one undo step.
+   */
+  const dragSegment = (event: React.PointerEvent, index: number) => {
     if (!data) return;
     event.stopPropagation();
-    const point = screenToFlowPosition({ x: event.clientX, y: event.clientY });
-    data.onWaypointsChange(data.overrideKey, [
-      ...waypoints,
-      { x: Math.round(point.x), y: Math.round(point.y) },
-    ]);
+    event.preventDefault();
+    const at = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    // Segment i ends at waypoint i when there is one: dragging then moves that
+    // bend rather than adding another, so a route can be pushed around freely
+    // without the chain growing on every grab.
+    const reuse = index < waypoints.length;
+    const point = { x: Math.round(at.x), y: Math.round(at.y) };
+    const inserted = reuse
+      ? waypoints.map((w, i) => (i === index ? point : w))
+      : [...waypoints.slice(0, index), point, ...waypoints.slice(index)];
+    setPending(inserted);
+    setDragged({ index, x: Math.round(at.x), y: Math.round(at.y) });
+
+    const move = (e: PointerEvent) => {
+      const to = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      setDragged({ index, x: Math.round(to.x), y: Math.round(to.y) });
+    };
+    const up = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      const to = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      setPending(null);
+      setDragged(null);
+      const moved = inserted.map((w, i) =>
+        i === index ? { x: Math.round(to.x), y: Math.round(to.y) } : w,
+      );
+      // Back where it started is not a bend: drop it rather than storing a
+      // redundant point on the straight line between its neighbours.
+      const before = index === 0 ? points[0]! : moved[index - 1]!;
+      const after = index + 1 < moved.length ? moved[index + 1]! : points[points.length - 1]!;
+      const onLine = distanceToSegment(moved[index]!, before, after) < 4;
+      data.onWaypointsChange(
+        data.overrideKey,
+        onLine ? moved.filter((_, i) => i !== index) : moved,
+      );
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
   };
 
   return (
@@ -182,11 +235,10 @@ function DiagramEdgeImpl(props: EdgeProps) {
           event.stopPropagation();
           useDocumentStore.getState().setSelection([props.id]);
         }}
-        onDoubleClick={insertWaypoint}
-        style={{ cursor: "crosshair" }}
+        style={{ cursor: "pointer" }}
       />
       <EdgeLabelRenderer>
-        {props.selected && (
+        {isSelected && (
           <>
             <AnchorGrip
               connectionId={props.id}
@@ -194,6 +246,7 @@ function DiagramEdgeImpl(props: EdgeProps) {
               at={source.point}
               color={color}
               end="source"
+              onPreview={setAnchorDrag}
             />
             <AnchorGrip
               connectionId={props.id}
@@ -201,57 +254,31 @@ function DiagramEdgeImpl(props: EdgeProps) {
               at={target.point}
               color={color}
               end="target"
+              onPreview={setAnchorDrag}
             />
           </>
         )}
-        {waypoints.map((waypoint, index) => (
-          <div
-            key={index}
-            className="nodrag nopan"
-            title="Drag to route, double-click to remove"
-            onDoubleClick={(event) => {
-              event.stopPropagation();
-              data?.onWaypointsChange(
-                data.overrideKey,
-                waypoints.filter((_, i) => i !== index),
-              );
-            }}
-            onPointerDown={(event) => {
-              event.stopPropagation();
-              event.preventDefault();
-              // Live drag in local state; the store hears once, on release.
-              const flow = screenToFlowPosition;
-              const move = (e: PointerEvent) => {
-                const at = flow({ x: e.clientX, y: e.clientY });
-                setDragged({ index, x: Math.round(at.x), y: Math.round(at.y) });
-              };
-              const up = (e: PointerEvent) => {
-                window.removeEventListener("pointermove", move);
-                window.removeEventListener("pointerup", up);
-                const at = flow({ x: e.clientX, y: e.clientY });
-                setDragged(null);
-                data?.onWaypointsChange(
-                  data.overrideKey,
-                  waypoints.map((w, i) =>
-                    i === index ? { x: Math.round(at.x), y: Math.round(at.y) } : w,
-                  ),
-                );
-              };
-              window.addEventListener("pointermove", move);
-              window.addEventListener("pointerup", up);
-            }}
-            style={{
-              position: "absolute",
-              transform: `translate(-50%, -50%) translate(${waypoint.x}px, ${waypoint.y}px)`,
-              width: 8,
-              height: 8,
-              borderRadius: 999,
-              background: color,
-              pointerEvents: "all",
-              cursor: "pointer",
-            }}
-          />
-        ))}
+        {/* Grips along the line: grab one and pull, and the route bends with
+            it. Waypoints are how that is stored, never something placed by hand. */}
+        {isSelected &&
+          points.slice(0, -1).map((from, index) => {
+            const to = points[index + 1]!;
+            const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+            return (
+              <div
+                key={`seg-${index}`}
+                className="nodrag nopan edge-segment-grip"
+                data-export-ignore
+                data-edge-segment={index}
+                title={strings.editor.dragSegment}
+                onPointerDown={(event) => dragSegment(event, index)}
+                style={{
+                  transform: `translate(-50%, -50%) translate(${mid.x}px, ${mid.y}px)`,
+                  color,
+                }}
+              />
+            );
+          })}
         {visual.label && (
           <div
             className="mono nodrag nopan"
@@ -293,12 +320,16 @@ function AnchorGrip({
   at,
   color,
   end,
+  onPreview,
 }: {
   connectionId: string;
   elementId: string;
   at: Vec2;
   color: string;
   end: "source" | "target";
+  onPreview: (
+    live: { end: "source" | "target"; side: Exclude<HandleSide, "auto">; offset: number } | null,
+  ) => void;
 }) {
   const { screenToFlowPosition } = useReactFlow();
   const node = useInternalNode(elementId);
@@ -314,30 +345,38 @@ function AnchorGrip({
       height: node.measured.height,
     };
     const snaps = rowSnapOffsets(elementId);
-    const apply = (e: PointerEvent) => {
-      const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      const nearest = nearestAnchor(rect, at);
+    const resolve = (e: PointerEvent) => {
+      const to = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      const nearest = nearestAnchor(rect, to);
       const vertical = nearest.side === "left" || nearest.side === "right";
-      const offset = vertical
-        ? snapOffset(nearest.offset, snaps, rect.height)
-        : nearest.offset;
+      return {
+        side: nearest.side,
+        offset:
+          Math.round(
+            (vertical ? snapOffset(nearest.offset, snaps, rect.height) : nearest.offset) * 1000,
+          ) / 1000,
+      };
+    };
+    const move = (e: PointerEvent) => onPreview({ end, ...resolve(e) });
+    const up = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      onPreview(null);
+      const final = resolve(e);
       const live = useDocumentStore
         .getState()
         .doc.connections.find((c) => c.id === connectionId);
       if (!live) return;
+      // One write per gesture, so the whole drag is a single Ctrl+Z.
       useDocumentStore.getState().updateConnection(connectionId, {
         visual: {
           ...live.visual,
-          [`${end}Handle`]: nearest.side,
-          [`${end}Offset`]: Math.round(offset * 1000) / 1000,
+          [`${end}Handle`]: final.side,
+          [`${end}Offset`]: final.offset,
         },
       });
     };
-    const up = () => {
-      window.removeEventListener("pointermove", apply);
-      window.removeEventListener("pointerup", up);
-    };
-    window.addEventListener("pointermove", apply);
+    window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
 
@@ -355,6 +394,16 @@ function AnchorGrip({
     />
   );
 }
+
+/** Perpendicular distance from a point to the segment a-b. */
+function distanceToSegment(point: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = dx * dx + dy * dy;
+  const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length));
+  return Math.hypot(point.x - (a.x + dx * t), point.y - (a.y + dy * t));
+}
+
 
 /** One STUB out along the side's normal, so the line leaves perpendicular. */
 function stubbed(point: Vec2, position: Position): Vec2 {

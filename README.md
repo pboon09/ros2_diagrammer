@@ -12,7 +12,7 @@ Draw your robot's architecture before you write a line of it.
   <a href="https://pboon09.github.io/ros2_diagrammer/"><img src="https://img.shields.io/badge/launch-live%20app-FD5E02?style=for-the-badge&logoColor=white" alt="Live app"></a>
   <a href="https://github.com/pboon09/ros2_diagrammer/actions/workflows/deploy.yml"><img src="https://img.shields.io/github/actions/workflow/status/pboon09/ros2_diagrammer/deploy.yml?branch=main&style=for-the-badge&label=build" alt="Build"></a>
   <img src="https://img.shields.io/badge/ROS%202-22314E?style=for-the-badge&logo=ros&logoColor=white" alt="ROS2">
-  <a href="https://github.com/pboon09/ros2_diagrammer/blob/main/LICENSE"><img src="https://img.shields.io/github/license/pboon09/ros2_diagrammer?style=for-the-badge&color=555" alt="License"></a>
+  <a href="https://github.com/pboon09/ros2_diagrammer/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-555?style=for-the-badge" alt="License"></a>
 </p>
 
 A whiteboard that speaks ROS2. Drop in nodes, wire them up, and pick your topic

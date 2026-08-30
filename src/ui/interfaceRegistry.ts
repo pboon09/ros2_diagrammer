@@ -220,6 +220,30 @@ export function importScannedFolder(scan: FolderScan): Promise<ImportSummary> {
   );
 }
 
+/** What deleting a local package would cost, so the user can be told first. */
+export function localPackageImpact(
+  database: InterfaceDatabase,
+  doc: { endpoints: { interface: string }[] },
+  pkg: string,
+) {
+  const entries = database.entries.filter((e) => e.local && e.package === pkg);
+  const keys = new Set(entries.map((e) => entryKey(e)));
+  const usedBy = doc.endpoints.filter((endpoint) => keys.has(endpoint.interface)).length;
+  return { entries: entries.length, usedBy };
+}
+
+/**
+ * Removes every locally imported entry of one package. Endpoints keep their
+ * type string, so they degrade to "unknown interface" rather than breaking the
+ * document; a bundled type of the same name reappears underneath.
+ */
+export async function removeLocalPackage(pkg: string): Promise<number> {
+  const rows = await db.localInterfaces.where("package").equals(pkg).toArray();
+  await db.localInterfaces.bulkDelete(rows.map((row) => row.key));
+  await loadInterfaceDatabase(true);
+  return rows.length;
+}
+
 /**
  * One type, typed in by hand, for a user with no workspace to export from. It
  * lands in the same table an import writes to, so it is searchable at once.

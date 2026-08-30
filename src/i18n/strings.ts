@@ -128,6 +128,7 @@ export const strings = {
     addPublisher: "Add publisher",
     addSubscriber: "Add subscriber",
     shape: "Shape:",
+    dragSegment: "Drag to reroute this part of the line",
     addWaypoint: "Add waypoint here",
     resetRouting: "Reset routing",
     noAccountBanner:
@@ -141,6 +142,7 @@ export const strings = {
     problems: "Problems",
     inspector: "Inspector",
     ungrouped: "(ungrouped)",
+    packages: "Packages",
     devices: "Devices",
     files: "Files",
     search: "Search nodes, topics, types",
@@ -148,6 +150,11 @@ export const strings = {
     clearIsolate: "Clear isolate",
     noSelection: "Nothing selected.",
     localBadge: "local",
+    removePackage: "Remove this imported package",
+    confirmRemovePackage: (pkg: string, entries: number) =>
+      `Remove ${pkg} and its ${entries} imported types?`,
+    confirmRemovePackageInUse: (pkg: string, entries: number, used: number) =>
+      `Remove ${pkg} and its ${entries} imported types? ${used} endpoints use them and will show an unknown type until you re-import or change them.`,
     customBadge: "custom",
     importDatabase: "Import interface database",
     searchTypes: "Search types",
@@ -156,6 +163,11 @@ export const strings = {
     addNodeHere: "Add a node to this package",
     deletePackage: "Delete package",
     deleteGroup: "Delete this group and everything in it",
+    confirmDeletePackage: (name: string, nodes: number) =>
+      `Delete ${name} and the ${nodes} nodes in it?`,
+    confirmDeleteSelection: (count: number) => `Delete the ${count} selected items?`,
+    hideGroup: "Hide everything in this group",
+    hideItem: "Hide",
     confirmDeleteGroup: (count: number) =>
       `Delete this group and the ${count} items in it? This cannot be undone from here.`,
     deleteNode: "Delete node",
@@ -172,12 +184,9 @@ export const strings = {
     fileTypeHint: "The suffix sets the type: map.yaml, bringup.launch.py.",
     arrow: "Arrow",
     arrowheads: "Arrowheads",
+    shapeStraight: "Straight",
+    shapeSmooth: "Smooth",
     arrowStart: "Arrowhead at the start",
-    arrowStartShort: "Start:",
-    arrowEndShort: "End:",
-    arrowNone: "none",
-    arrowOpen: "open",
-    arrowFilled: "filled",
     arrowEnd: "Arrowhead at the end",
     label: "Label",
     clearRecent: "Clear recently used",
@@ -239,7 +248,6 @@ export const strings = {
   importDialog: {
     title: "Interface types",
     tabFolder: "From a package folder",
-    tabImport: "From a JSON file",
     folderExplain:
       "Drop a ROS2 package folder, or a workspace src/ folder holding several. Every package.xml found names a package, and the msg, srv and action files beneath it come with it.",
     dropFolder: "Drop a folder here, or click to choose one",
@@ -247,11 +255,6 @@ export const strings = {
     noPackages: "No package.xml in there, so nothing to import. Pick the folder holding it.",
     confirmImport: "Import these",
     tabCreate: "Create one here",
-    explain:
-      "This accepts the JSON written by tools/export-my-interfaces.py. Run it inside a sourced ROS2 workspace, then bring the file here.",
-    copy: "Copy",
-    copied: "Copied",
-    drop: "Drop the JSON here, or click to choose a file",
     report: (packages: number, msg: number, srv: number, action: number) =>
       `Imported ${packages} packages: ${msg} msg, ${srv} srv, ${action} action.`,
     shadowed: (count: number, packages: string) =>
@@ -263,6 +266,7 @@ export const strings = {
     name: "Type name",
     body: "IDL body",
     create: "Create type",
+    replaceTemplate: "Replace what you have written with the template for this kind?",
     created: (key: string) => `Added ${key}. It is searchable now.`,
   },
   exportJson: {

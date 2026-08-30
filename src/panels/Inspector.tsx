@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
 import { strings } from "../i18n/strings.js";
 import { resolveEndpointName } from "../model/resolve.js";
 import type {
@@ -14,6 +14,8 @@ import { putAsset } from "../store/db.js";
 import { ColorPicker, cssColor } from "../ui/ColorPicker.tsx";
 import {
   AppearanceSection,
+  ARROW_OPTIONS,
+  SHAPE_OPTIONS,
   TextControls,
   HORIZONTAL_OPTIONS,
   IconGroup,
@@ -48,7 +50,9 @@ import { InterfacePicker } from "./InterfacePicker.tsx";
 import type { InterfaceDatabase } from "../ui/interfaceRegistry.js";
 import { nameError } from "../validate.js";
 
-const SHAPES: EdgeShape[] = ["straight", "step", "smoothstep", "bezier"];
+// Two shapes only: a straight run, or a rounded orthogonal one.
+// Two routes only, each shown as the shape it draws.
+const SHAPES: EdgeShape[] = ["smoothstep", "step"];
 
 function Field({
   label,
@@ -716,6 +720,15 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
  * Shape, colour, width, line style, arrowheads and label — shared by a bound
  * connection and a free arrow, which differ only in what they attach to.
  */
+const flipped = (Icon: ComponentType<{ size?: number }>) =>
+  function FlippedIcon({ size = 16 }: { size?: number }) {
+    return (
+      <span style={{ display: "inline-flex", transform: "scaleX(-1)" }}>
+        <Icon size={size} />
+      </span>
+    );
+  };
+
 function ArrowStyleSection({
   visual,
   onPatch,
@@ -725,11 +738,6 @@ function ArrowStyleSection({
   onPatch: (next: EdgeVisual) => void;
   shapes?: EdgeShape[];
 }) {
-  const arrowOptions: { value: ArrowStyle; label: string }[] = [
-    { value: "none", label: strings.panels.arrowNone },
-    { value: "open", label: strings.panels.arrowOpen },
-    { value: "filled", label: strings.panels.arrowFilled },
-  ];
   const arrowValue = (which: "start" | "end"): ArrowStyle =>
     (which === "end" ? visual.arrowEndStyle : visual.arrowStartStyle) ??
     ((which === "end" ? visual.arrowEnd : visual.arrowStart) ? "filled" : "none");
@@ -737,50 +745,36 @@ function ArrowStyleSection({
   return (
     <>
       {shapes && (
-        <label className="insp-field">
+        <div className="insp-field">
           <span className="panel-heading">Shape</span>
-          <select
-            className="field"
+          <IconGroup<EdgeShape>
+            label="Shape"
             value={visual.shape ?? "smoothstep"}
-            onChange={(event) => onPatch({ shape: event.target.value as EdgeShape })}
-          >
-            {shapes.map((shape) => (
-              <option key={shape} value={shape}>
-                {shape}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(shape) => onPatch({ shape })}
+            options={SHAPE_OPTIONS.filter((option) => shapes.includes(option.value))}
+          />
+        </div>
       )}
 
       <div className="insp-field">
         <span className="panel-heading">{strings.panels.arrowheads}</span>
-        <div className="insp-row">
-          {(["start", "end"] as const).map((which) => (
-            <select
-              key={which}
-              className="field"
-              aria-label={which === "start" ? strings.panels.arrowStart : strings.panels.arrowEnd}
-              value={arrowValue(which)}
-              onChange={(event) =>
-                onPatch(
-                  which === "start"
-                    ? { arrowStartStyle: event.target.value as ArrowStyle }
-                    : { arrowEndStyle: event.target.value as ArrowStyle },
-                )
-              }
-            >
-              {arrowOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {`${
-                    which === "start"
-                      ? strings.panels.arrowStartShort
-                      : strings.panels.arrowEndShort
-                  } ${option.label}`}
-                </option>
-              ))}
-            </select>
-          ))}
+        <div className="toolbar-row">
+          <IconGroup<ArrowStyle>
+            label={strings.panels.arrowStart}
+            value={arrowValue("start")}
+            onChange={(arrowStartStyle) => onPatch({ arrowStartStyle })}
+            options={ARROW_OPTIONS.map((option) => ({
+              ...option,
+              // The start head points back the way the line came.
+              icon: flipped(option.icon),
+            }))}
+          />
+          <IconGroup<ArrowStyle>
+            label={strings.panels.arrowEnd}
+            value={arrowValue("end")}
+            onChange={(arrowEndStyle) => onPatch({ arrowEndStyle })}
+            options={ARROW_OPTIONS}
+          />
         </div>
       </div>
 
@@ -823,14 +817,6 @@ function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape
 
       <ArrowStyleSection visual={visual} onPatch={patch} shapes={shapes} />
 
-      <label className="flex items-center gap-2 mb-3">
-        <input
-          type="checkbox"
-          checked={visual.hidden ?? false}
-          onChange={(event) => patch({ hidden: event.target.checked })}
-        />
-        Hide connection
-      </label>
       <button className="btn" onClick={() => deleteConnections([connection.id])}>
         {strings.editor.delete}
       </button>

@@ -1,16 +1,6 @@
-import { useMemo, useRef, useState } from "react";
-import {
-  ChevronDown,
-  ChevronRight,
-  Eye,
-  EyeOff,
-  FolderPlus,
-  Lock,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { useRef, useState } from "react";
+import { Box, ChevronDown, ChevronRight, Eye, EyeOff, Folder, Lock, Plus, Trash2 } from "lucide-react";
 import { strings } from "../i18n/strings.js";
-import type { Endpoint } from "../model/types.js";
 import { transaction, useDocumentStore } from "../store/documentStore.js";
 import { InlineEdit } from "../flow/InlineEdit.tsx";
 import { useUiStore } from "../ui/uiStore.js";
@@ -20,22 +10,32 @@ import { deviceCategoryOf, fileTypeOf } from "../ui/elementKinds.js";
 import { cssColor } from "../ui/ColorPicker.tsx";
 import { nameError } from "../validate.js";
 
-interface GroupRow {
-  id: string;
-  name: string;
-  icon: React.ReactNode;
-  typeLabel?: string;
-  count?: number;
-  draggable?: boolean;
-  validate?: (next: string) => string | null;
-  commit: (next: string) => void;
-}
-
 export interface ExplorerProps {
   hiddenIds: Set<string>;
   onToggleHidden: (id: string) => void;
   isolatedName: string | null;
   onIsolate: (resolvedName: string | null) => void;
+}
+
+/**
+ * The whole tree as one flat list of visible rows. Nesting is expressed by
+ * `depth` alone, which keeps the range selection in V2 a simple slice and lets
+ * one row shape draw every level.
+ */
+interface Row {
+  id: string;
+  depth: 0 | 1 | 2;
+  label: string;
+  icon: React.ReactNode;
+  /** Elements this row stands for: itself, or everything beneath it. */
+  members: string[];
+  count?: number;
+  expandable?: boolean;
+  /** Selectable rows are real elements; a group heading is not. */
+  selectable: boolean;
+  deleteConfirm?: string;
+  validate?: (next: string) => string | null;
+  rename?: (next: string) => void;
 }
 
 export function Explorer({
@@ -45,6 +45,7 @@ export function Explorer({
   onIsolate,
 }: ExplorerProps) {
   const doc = useDocumentStore((s) => s.doc);
+  const selection = useDocumentStore((s) => s.selection);
   const setSelection = useDocumentStore((s) => s.setSelection);
   const updateNode = useDocumentStore((s) => s.updateNode);
   const updatePackage = useDocumentStore((s) => s.updatePackage);
@@ -53,12 +54,14 @@ export function Explorer({
   const addPackage = useDocumentStore((s) => s.addPackage);
   const addNode = useDocumentStore((s) => s.addNode);
   const deleteElements = useDocumentStore((s) => s.deleteElements);
-  const selection = useDocumentStore((s) => s.selection);
   const locked = useUiStore((s) => s.locked);
+
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const anchor = useRef<string | null>(null);
 
-  const toggleCollapse = (id: string) =>
+  const open = (id: string) => !collapsed.has(id);
+  const toggle = (id: string) =>
     setCollapsed((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
@@ -66,262 +69,183 @@ export function Explorer({
       return next;
     });
 
-  const anchor = useRef<string | null>(null);
+  const rosName = (next: string) => nameError("token", next);
+  const hit = (label: string) =>
+    !query.trim() || label.toLowerCase().includes(query.trim().toLowerCase());
 
-  /** Shift takes a range, Ctrl/Cmd toggles one, a plain click replaces. */
-  const pick = (id: string, event: React.MouseEvent) => {
-    if (event.shiftKey && anchor.current && order.includes(anchor.current)) {
-      const from = order.indexOf(anchor.current);
-      const to = order.indexOf(id);
-      const [lo, hi] = from < to ? [from, to] : [to, from];
-      setSelection(order.slice(lo, hi + 1));
-      return;
+  const nodeRow = (node: (typeof doc.nodes)[number]): Row => ({
+    id: node.id,
+    depth: 2,
+    label: node.nodeName,
+    icon: <Box size={13} style={{ color: "var(--text-muted)" }} />,
+    members: [node.id],
+    selectable: true,
+    validate: rosName,
+    rename: (nodeName: string) => updateNode(node.id, { nodeName }),
+  });
+
+  const rows: Row[] = [];
+
+  // ---- Packages, with their nodes nested one step further in ----
+  const loose = doc.nodes.filter((n) => n.packageId === null);
+  const packageMembers = doc.nodes.map((n) => n.id);
+  rows.push({
+    id: "__packages",
+    depth: 0,
+    label: strings.panels.packages,
+    icon: null,
+    members: [...doc.packages.map((p) => p.id), ...packageMembers],
+    count: doc.packages.length + (loose.length ? 1 : 0),
+    expandable: true,
+    selectable: false,
+    deleteConfirm: strings.panels.confirmDeleteGroup(doc.packages.length + doc.nodes.length),
+  });
+
+  if (open("__packages")) {
+    for (const pkg of doc.packages) {
+      const members = doc.nodes.filter((n) => n.packageId === pkg.id);
+      rows.push({
+        id: pkg.id,
+        depth: 1,
+        label: pkg.name,
+        icon: <Folder size={13} style={{ color: cssColor(pkg.visual.color) }} />,
+        members: [pkg.id, ...members.map((n) => n.id)],
+        count: members.length,
+        expandable: true,
+        selectable: true,
+        deleteConfirm: strings.panels.confirmDeletePackage(pkg.name, members.length),
+        validate: rosName,
+        rename: (name: string) => updatePackage(pkg.id, { name }),
+      });
+      if (open(pkg.id)) {
+        for (const node of members) if (hit(node.nodeName)) rows.push(nodeRow(node));
+      }
     }
-    anchor.current = id;
-    if (event.ctrlKey || event.metaKey) {
-      setSelection(
-        selection.includes(id) ? selection.filter((s) => s !== id) : [...selection, id],
-      );
-    } else {
-      setSelection([id]);
+    if (loose.length) {
+      rows.push({
+        id: "__ungrouped",
+        depth: 1,
+        label: strings.panels.ungrouped,
+        icon: <Folder size={13} style={{ color: "var(--text-muted)" }} />,
+        members: loose.map((n) => n.id),
+        count: loose.length,
+        expandable: true,
+        selectable: false,
+        deleteConfirm: strings.panels.confirmDeleteGroup(loose.length),
+      });
+      if (open("__ungrouped")) {
+        for (const node of loose) if (hit(node.nodeName)) rows.push(nodeRow(node));
+      }
+    }
+  }
+
+  // ---- Devices and Files: flat, no children ----
+  const flat = (
+    key: string,
+    label: string,
+    items: { id: string; name: string; icon: React.ReactNode; rename: (next: string) => void }[],
+  ) => {
+    rows.push({
+      id: key,
+      depth: 0,
+      label,
+      icon: null,
+      members: items.map((i) => i.id),
+      count: items.length,
+      expandable: true,
+      selectable: false,
+      deleteConfirm: strings.panels.confirmDeleteGroup(items.length),
+    });
+    if (!open(key)) return;
+    for (const item of items) {
+      if (!hit(item.name)) continue;
+      rows.push({
+        id: item.id,
+        depth: 1,
+        label: item.name,
+        icon: item.icon,
+        members: [item.id],
+        selectable: true,
+        rename: item.rename,
+      });
     }
   };
 
-  const matches = (endpoint: Endpoint) => {
-    if (!query.trim()) return true;
-    const q = query.toLowerCase();
-    return (
-      endpoint.name.toLowerCase().includes(q) ||
-      endpoint.interface.toLowerCase().includes(q)
-    );
-  };
-  const nameMatches = (name: string) =>
-    !query.trim() || name.toLowerCase().includes(query.trim().toLowerCase());
-
-  const groups = useMemo(() => {
-    const buckets: { id: string | null; label: string }[] = doc.packages.map((p) => ({
-      id: p.id,
-      label: p.name,
-    }));
-    if (doc.nodes.some((n) => n.packageId == null)) {
-      // A UI fiction only — never a stored package.
-      buckets.push({ id: null, label: strings.panels.ungrouped });
-    }
-    return buckets;
-  }, [doc.packages, doc.nodes]);
-
-  /**
-   * Row ids in the order they are drawn, so Shift takes the range the eye sees:
-   * each package then its nodes, then the devices, then the files.
-   */
-  const order = useMemo(() => {
-    const ids: string[] = [];
-    for (const group of groups) {
-      if (group.id) ids.push(group.id);
-      for (const node of doc.nodes.filter((n) => n.packageId === group.id)) ids.push(node.id);
-    }
-    for (const device of doc.devices) ids.push(device.id);
-    for (const file of doc.files) ids.push(file.id);
-    return ids;
-  }, [groups, doc.nodes, doc.devices, doc.files]);
-
-  const lockMark = (id: string) => (
-    <span className="tree-lock" aria-hidden={!locked.includes(id)}>
-      {locked.includes(id) ? <Lock size={11} /> : null}
-    </span>
+  flat(
+    "__devices",
+    strings.panels.devices,
+    doc.devices.map((device) => {
+      const category = deviceCategoryOf(device.category);
+      const Icon = category.icon;
+      return {
+        id: device.id,
+        name: device.name,
+        icon: <Icon size={13} style={{ color: cssColor(category.color) }} />,
+        rename: (name: string) => updateDevice(device.id, { name }),
+      };
+    }),
   );
 
-  /** Dropping a selection moves every picked node at once, as one undo step. */
-  const dropNodes = (event: React.DragEvent, packageId: string | null) => {
+  flat(
+    "__files",
+    strings.panels.files,
+    doc.files.map((file) => {
+      const type = fileTypeOf(file.fileType);
+      const Icon = type.icon;
+      return {
+        id: file.id,
+        name: file.name,
+        icon: <Icon size={13} style={{ color: cssColor(file.visual.color) }} />,
+        rename: (name: string) => updateFile(file.id, { name }),
+      };
+    }),
+  );
+
+  const selectable = rows.filter((r) => r.selectable);
+
+  /** Shift takes a range of the rows as drawn, Ctrl/Cmd toggles one. */
+  const pick = (row: Row, event: React.MouseEvent) => {
+    if (!row.selectable) return;
+    if (event.shiftKey && anchor.current) {
+      const from = selectable.findIndex((r) => r.id === anchor.current);
+      const to = selectable.findIndex((r) => r.id === row.id);
+      if (from >= 0 && to >= 0) {
+        const [lo, hi] = from < to ? [from, to] : [to, from];
+        setSelection(selectable.slice(lo, hi + 1).map((r) => r.id));
+        return;
+      }
+    }
+    anchor.current = row.id;
+    if (event.ctrlKey || event.metaKey) {
+      setSelection(
+        selection.includes(row.id)
+          ? selection.filter((id) => id !== row.id)
+          : [...selection, row.id],
+      );
+    } else {
+      setSelection([row.id]);
+    }
+  };
+
+  /** Deleting a multi-selection is one confirmation and one undo step. */
+  const removeRow = (row: Row) => {
+    const multi = row.selectable && selection.includes(row.id) && selection.length > 1;
+    const targets = multi ? selection : row.members;
+    const message = multi
+      ? strings.panels.confirmDeleteSelection(selection.length)
+      : (row.deleteConfirm ?? null);
+    if (message && !window.confirm(message)) return;
+    transaction(() => deleteElements(targets));
+    setSelection([]);
+  };
+
+  const dropInto = (event: React.DragEvent, packageId: string | null) => {
     const payload = event.dataTransfer.getData("text/node-id");
     if (!payload) return;
     const ids = payload.split(",").filter(Boolean);
     transaction(() => {
-      for (const nodeId of ids) updateNode(nodeId, { packageId });
+      for (const id of ids) updateNode(id, { packageId });
     });
-  };
-
-  const startNodeDrag = (event: React.DragEvent, nodeId: string) => {
-    const ids = selection.includes(nodeId)
-      ? selection.filter((id) => doc.nodes.some((n) => n.id === id))
-      : [nodeId];
-    event.dataTransfer.setData("text/node-id", ids.join(","));
-  };
-
-  /**
-   * One shape for all three groups: a parent carrying count, eye and delete,
-   * and children carrying eye and delete. Only what fills the rows differs.
-   */
-  const Group = ({
-    id,
-    label,
-    rows,
-    onAdd,
-    onRenameGroup,
-    onDeleteGroup,
-    dropTarget,
-  }: {
-    id: string;
-    label: React.ReactNode;
-    rows: GroupRow[];
-    onAdd?: () => void;
-    onRenameGroup?: (next: string) => void;
-    onDeleteGroup?: () => void;
-    dropTarget?: string | null;
-  }) => {
-    const isCollapsed = collapsed.has(id);
-    const allHidden = rows.length > 0 && rows.every((r) => hiddenIds.has(r.id));
-    const visible = rows.filter((r) => nameMatches(r.name));
-    return (
-      <li role="treeitem" aria-expanded={!isCollapsed}>
-        <div
-          className={`tree-row${selection.includes(id) ? " is-selected" : ""}`}
-          style={{ "--depth": 0 } as React.CSSProperties}
-          onClick={(event) => onRenameGroup && pick(id, event)}
-          {...(dropTarget !== undefined
-            ? {
-                onDragOver: (event: React.DragEvent) => event.preventDefault(),
-                onDrop: (event: React.DragEvent) => dropNodes(event, dropTarget ?? null),
-              }
-            : {})}
-        >
-          <button
-            className="tree-chevron nodrag"
-            aria-label={isCollapsed ? "Expand" : "Collapse"}
-            onClick={(event) => {
-              event.stopPropagation();
-              toggleCollapse(id);
-            }}
-          >
-            {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-          </button>
-          {onRenameGroup ? (
-            <InlineEdit
-              className="tree-name"
-              elementId={id}
-              value={typeof label === "string" ? label : ""}
-              validate={(v) => nameError("token", v)}
-              onCommit={onRenameGroup}
-            />
-          ) : (
-            <span className="tree-name" style={{ color: "var(--text-muted)" }}>
-              {label}
-            </span>
-          )}
-          {lockMark(id)}
-          <span className="tree-count">{rows.length}</span>
-          <span className="tree-actions">
-            {onAdd && (
-              <button
-                className="tree-eye"
-                aria-label={strings.panels.addNodeHere}
-                title={strings.panels.addNodeHere}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onAdd();
-                }}
-              >
-                <Plus size={13} />
-              </button>
-            )}
-            {onDeleteGroup && (
-              <button
-                className="tree-eye"
-                aria-label={strings.panels.deleteGroup}
-                title={strings.panels.deleteGroup}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  // The group takes its contents with it, so it is confirmed.
-                  if (window.confirm(strings.panels.confirmDeleteGroup(rows.length))) {
-                    onDeleteGroup();
-                  }
-                }}
-              >
-                <Trash2 size={13} />
-              </button>
-            )}
-          </span>
-          <button
-            className="tree-eye"
-            aria-label="Toggle visibility"
-            title="Toggle visibility"
-            onClick={(event) => {
-              event.stopPropagation();
-              for (const row of rows) {
-                if (hiddenIds.has(row.id) === allHidden) onToggleHidden(row.id);
-              }
-            }}
-          >
-            {allHidden ? <EyeOff size={13} /> : <Eye size={13} />}
-          </button>
-        </div>
-
-        {!isCollapsed && (
-          <ul>
-            {visible.map((row) => (
-              <li key={row.id} role="treeitem">
-                <div
-                  className={`tree-row${selection.includes(row.id) ? " is-selected" : ""}`}
-                  style={{ "--depth": 1 } as React.CSSProperties}
-                  {...(row.draggable
-                    ? {
-                        draggable: true,
-                        onDragStart: (event: React.DragEvent) => startNodeDrag(event, row.id),
-                      }
-                    : {})}
-                  onClick={(event) => pick(row.id, event)}
-                >
-                  <span className="tree-chevron">{row.icon}</span>
-                  {row.typeLabel && <span className="tree-type">{row.typeLabel}</span>}
-                  <InlineEdit
-                    className="tree-name"
-                    elementId={row.id}
-                    value={row.name}
-                    {...(row.validate ? { validate: row.validate } : {})}
-                    onCommit={row.commit}
-                  />
-                  {lockMark(row.id)}
-                  <span className="tree-count">{row.count ?? ""}</span>
-                  <span className="tree-actions">
-                    <button
-                      className="tree-eye"
-                      aria-label={strings.editor.delete}
-                      title={strings.editor.delete}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        deleteElements([row.id]);
-                      }}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </span>
-                  <button
-                    className="tree-eye"
-                    aria-label="Toggle visibility"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onToggleHidden(row.id);
-                    }}
-                  >
-                    {hiddenIds.has(row.id) ? <EyeOff size={13} /> : <Eye size={13} />}
-                  </button>
-                </div>
-              </li>
-            ))}
-            {dropTarget !== undefined && dropTarget && (
-              <li
-                className="text-[13px] py-1 px-1 rounded"
-                style={{ color: "var(--text-muted)", border: "1px dashed var(--border)" }}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => dropNodes(event, dropTarget)}
-              >
-                Drop a node here to move it into {label}
-              </li>
-            )}
-          </ul>
-        )}
-      </li>
-    );
   };
 
   return (
@@ -341,7 +265,7 @@ export function Explorer({
               useUiStore.getState().requestRename(id);
             }}
           >
-            <FolderPlus size={16} />
+            <Folder size={16} />
           </Button>
         </Tooltip>
         <Tooltip label={strings.panels.addNode} side="bottom">
@@ -359,12 +283,14 @@ export function Explorer({
           </Button>
         </Tooltip>
       </div>
+
       <input
         className="field mb-2"
         placeholder={strings.panels.search}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
+
       {isolatedName && (
         <button className="btn mb-2 text-left" onClick={() => onIsolate(null)}>
           {strings.panels.clearIsolate} — <span className="mono">{isolatedName}</span>
@@ -372,81 +298,101 @@ export function Explorer({
       )}
 
       <ul className="tree overflow-auto" role="tree">
-        {groups.map((group) => {
-          const key = group.id ?? "__ungrouped";
-          const members = doc.nodes.filter((n) => n.packageId === group.id);
+        {rows.map((row) => {
+          const allHidden =
+            row.members.length > 0 && row.members.every((id) => hiddenIds.has(id));
+          const isPackageRow = row.depth === 1 && row.id.startsWith("pkg");
           return (
-            <Group
-              key={key}
-              id={group.id ?? key}
-              label={group.label}
-              dropTarget={group.id}
-              {...(group.id
-                ? {
-                    onAdd: () => {
-                      const id = addNode({
-                        packageId: group.id,
-                        nodeName: nextName(
-                          "new_node",
-                          new Set(doc.nodes.map((n) => n.nodeName)),
-                        ),
-                      });
-                      useUiStore.getState().requestRename(id);
-                    },
-                    onRenameGroup: (name: string) => updatePackage(group.id!, { name }),
-                    onDeleteGroup: () => deleteElements([group.id!]),
-                  }
-                : {})}
-              rows={members.map((node) => ({
-                id: node.id,
-                name: node.nodeName,
-                icon: null,
-                draggable: true,
-                count: doc.endpoints.filter((e) => e.nodeId === node.id && matches(e)).length,
-                validate: (v: string) => nameError("token", v),
-                commit: (nodeName: string) => updateNode(node.id, { nodeName }),
-              }))}
-            />
+            <li key={row.id} role="treeitem">
+              <div
+                className={`tree-row${selection.includes(row.id) ? " is-selected" : ""}`}
+                data-depth={row.depth}
+                onClick={(event) => pick(row, event)}
+                {...(row.depth === 2
+                  ? {
+                      draggable: true,
+                      onDragStart: (event: React.DragEvent) => {
+                        const ids = selection.includes(row.id) ? selection : [row.id];
+                        event.dataTransfer.setData("text/node-id", ids.join(","));
+                      },
+                    }
+                  : {})}
+                {...(isPackageRow || row.id === "__ungrouped"
+                  ? {
+                      onDragOver: (event: React.DragEvent) => event.preventDefault(),
+                      onDrop: (event: React.DragEvent) =>
+                        dropInto(event, row.id === "__ungrouped" ? null : row.id),
+                    }
+                  : {})}
+              >
+                {row.expandable ? (
+                  <button
+                    className="tree-btn"
+                    aria-label={open(row.id) ? "Collapse" : "Expand"}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggle(row.id);
+                    }}
+                  >
+                    {open(row.id) ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  </button>
+                ) : (
+                  <span className="tree-btn">{row.icon}</span>
+                )}
+
+                {row.expandable && row.icon ? (
+                  <span className="tree-icon">{row.icon}</span>
+                ) : (
+                  <span className="tree-icon" />
+                )}
+
+                {row.rename ? (
+                  <InlineEdit
+                    className="tree-name"
+                    elementId={row.id}
+                    value={row.label}
+                    {...(row.validate ? { validate: row.validate } : {})}
+                    onCommit={row.rename}
+                  />
+                ) : (
+                  <span className="tree-name" style={{ color: "var(--text-muted)" }}>
+                    {row.label}
+                  </span>
+                )}
+
+                <span className="tree-count">
+                  {locked.includes(row.id) ? <Lock size={11} /> : (row.count ?? "")}
+                </span>
+
+                <button
+                  className="tree-btn"
+                  aria-label={strings.panels.hideItem}
+                  title={strings.panels.hideItem}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    for (const id of row.members) {
+                      if (hiddenIds.has(id) === allHidden) onToggleHidden(id);
+                    }
+                  }}
+                >
+                  {allHidden ? <EyeOff size={13} /> : <Eye size={13} />}
+                </button>
+
+                <button
+                  className="tree-btn"
+                  aria-label={strings.editor.delete}
+                  title={strings.editor.delete}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    removeRow(row);
+                  }}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            </li>
           );
         })}
-
-        {doc.devices.length > 0 && (
-          <Group
-            id="__devices"
-            label={strings.panels.devices}
-            onDeleteGroup={() => deleteElements(doc.devices.map((d) => d.id))}
-            rows={doc.devices.map((device) => {
-              const category = deviceCategoryOf(device.category);
-              const Icon = category.icon;
-              return {
-                id: device.id,
-                name: device.name,
-                typeLabel: category.label,
-                icon: <Icon size={13} style={{ color: cssColor(category.color) }} />,
-                commit: (name: string) => updateDevice(device.id, { name }),
-              };
-            })}
-          />
-        )}
-
-        {doc.files.length > 0 && (
-          <Group
-            id="__files"
-            label={strings.panels.files}
-            onDeleteGroup={() => deleteElements(doc.files.map((f) => f.id))}
-            rows={doc.files.map((file) => {
-              const type = fileTypeOf(file.fileType);
-              const Icon = type.icon;
-              return {
-                id: file.id,
-                name: file.name,
-                typeLabel: type.label,
-                icon: <Icon size={13} style={{ color: cssColor(file.visual.color) }} />,
-                commit: (name: string) => updateFile(file.id, { name }),
-              };
-            })}
-          />
-        )}
       </ul>
     </div>
   );

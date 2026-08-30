@@ -161,7 +161,6 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
             type: "rosNode",
             position: node.visual.position,
             data: data as unknown as Record<string, unknown>,
-            selected: selection.includes(node.id),
             ...dimmed(node.id),
           };
         }),
@@ -170,7 +169,6 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       doc.settings.showInterfacePackagePrefix,
       doc.settings.topicNameDisplay,
       hiddenIds,
-      selection,
       packagesById,
       endpointsByNode,
       highlighting,
@@ -190,9 +188,8 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
           type: "device",
           position: device.visual.position,
           data: { device },
-          selected: selection.includes(device.id),
         })),
-    [doc.devices, hiddenIds, selection],
+    [doc.devices, hiddenIds, dimmed],
   );
 
   const files: Node[] = useMemo(
@@ -204,9 +201,8 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
           type: "file",
           position: file.visual.position,
           data: { file },
-          selected: selection.includes(file.id),
         })),
-    [doc.files, hiddenIds, selection],
+    [doc.files, hiddenIds, dimmed],
   );
 
   const annotations: Node[] = useMemo(
@@ -218,10 +214,9 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
           type: "annotation",
           position: annotation.visual.position,
           data: { annotation },
-          selected: selection.includes(annotation.id),
           zIndex: annotation.visual.zIndex,
         })),
-    [doc.annotations, hiddenIds, selection],
+    [doc.annotations, hiddenIds, dimmed],
   );
 
   const derivedNodesRaw: Node[] = useMemo(
@@ -248,7 +243,44 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
    * is written once on drag stop, which keeps the whole drag one undo step.
    */
   const [nodes, setNodes] = useState<Node[]>(derivedNodes);
-  useEffect(() => setNodes(derivedNodes), [derivedNodes]);
+
+  /**
+   * Rebuilding from the document must not drop the selection flags: React Flow
+   * is controlled here, so a node arriving without `selected` makes it clear the
+   * selection and report the change back, which we would write to the store,
+   * which React Flow would then contradict. That round trip is what oscillated.
+   * The flags live in this state alone and are carried across every rebuild.
+   */
+  useEffect(() => {
+    setNodes((current) => {
+      const selectedIds = new Set(current.filter((n) => n.selected).map((n) => n.id));
+      return derivedNodes.map((node) =>
+        selectedIds.has(node.id) ? { ...node, selected: true } : node,
+      );
+    });
+  }, [derivedNodes]);
+
+  /**
+   * Selection flows one way only. Writing `selected` into the node objects made
+   * the memo depend on the selection, so selecting rebuilt every node, React
+   * Flow re-reported the selection, and the two stores drove each other — the
+   * click oscillated [node] / [] seventeen times before settling. Here the flag
+   * is patched onto the existing objects instead, and `onSelectionChange` stays
+   * the only writer back into the document.
+   */
+  /** The Explorer and the context menu write the store; the canvas follows. */
+  useEffect(() => {
+    setNodes((current) => {
+      let changed = false;
+      const next = current.map((node) => {
+        const selected = selection.includes(node.id);
+        if (!!node.selected === selected) return node;
+        changed = true;
+        return { ...node, selected };
+      });
+      return changed ? next : current;
+    });
+  }, [selection]);
 
   // StrictMode double-invokes state updaters, so the drag-stop commit reads the
   // in-flight positions from this mirror instead of from inside an updater.
@@ -290,11 +322,8 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
     };
 
     const visible = (id: string) => !hiddenIds.has(id);
-    const isNode = (id: string) => doc.nodes.some((n) => n.id === id);
     return doc.connections
       .filter((c) => visible(c.sourceElementId) && visible(c.targetElementId))
-      // Node-to-node lines are gone; relationships are read by highlighting.
-      .filter((c) => !(isNode(c.sourceElementId) && isNode(c.targetElementId)))
       .map((connection) => ({
         id: connection.id,
         source: connection.sourceElementId,
@@ -318,7 +347,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
           onWaypointsChange,
         },
       }));
-  }, [doc.connections, doc.nodes, doc.settings.defaultEdgeShape, hiddenIds, onWaypointsChange]);
+  }, [doc.connections, doc.settings.defaultEdgeShape, hiddenIds, onWaypointsChange]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => setNodes((current) => applyNodeChanges(changes, current)),
@@ -667,7 +696,6 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       snapGrid={[doc.settings.gridSize, doc.settings.gridSize]}
       minZoom={0.1}
       maxZoom={4}
-      proOptions={{ hideAttribution: true }}
       style={{ background: "var(--bg-canvas)" }}
     >
       <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="var(--dot)" />

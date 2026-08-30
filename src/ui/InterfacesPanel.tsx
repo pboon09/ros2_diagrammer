@@ -1,10 +1,20 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowLeftRight, ChevronDown, ChevronRight, Mail, Workflow, X } from "lucide-react";
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  ChevronRight,
+  Mail,
+  Trash2,
+  Workflow,
+  X,
+} from "lucide-react";
 import { strings } from "../i18n/strings.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import type { ImportSummary } from "./interfaceRegistry.js";
 import {
+  localPackageImpact,
+  removeLocalPackage,
   typeString,
   type InterfaceDatabase,
   type InterfaceEntry,
@@ -42,6 +52,30 @@ export function InterfacesPanel({
 }) {
   const [kind, setKind] = useState<Kind>("msg");
   const [importOpen, setImportOpen] = useState(false);
+
+  /** Names the cost before removing: how many entries, and how many endpoints lose their type. */
+  const confirmRemovePackage = async (pkg: string) => {
+    if (!database) return;
+    const impact = localPackageImpact(
+      database,
+      useDocumentStore.getState().doc,
+      pkg,
+    );
+    const message =
+      impact.usedBy > 0
+        ? strings.panels.confirmRemovePackageInUse(pkg, impact.entries, impact.usedBy)
+        : strings.panels.confirmRemovePackage(pkg, impact.entries);
+    if (!window.confirm(message)) return;
+    const removed = await removeLocalPackage(pkg);
+    onImported({
+      imported: -removed,
+      shadowing: 0,
+      diverging: 0,
+      packages: [pkg],
+      byKind: { msg: 0, srv: 0, action: 0 },
+      shadowedPackages: [],
+    });
+  };
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
@@ -224,26 +258,40 @@ export function InterfacesPanel({
               }
 
               if (row.t === "header") {
+                const isLocal =
+                  !!database &&
+                  database.entries.some((e) => e.local && e.package === row.pkg);
                 return (
-                  <button
-                    key={row.id}
-                    className="menu-item"
-                    style={common}
-                    onClick={() =>
-                      setExpanded((current) => {
-                        const next = new Set(current);
-                        if (next.has(row.pkg)) next.delete(row.pkg);
-                        else next.add(row.pkg);
-                        return next;
-                      })
-                    }
-                  >
-                    {row.open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                    <span className="truncate">{row.pkg}</span>
-                    <span style={{ marginLeft: "auto", color: "var(--text-muted)" }}>
-                      {row.count}
-                    </span>
-                  </button>
+                  <div key={row.id} className="iface-header" style={common}>
+                    <button
+                      className="menu-item"
+                      onClick={() =>
+                        setExpanded((current) => {
+                          const next = new Set(current);
+                          if (next.has(row.pkg)) next.delete(row.pkg);
+                          else next.add(row.pkg);
+                          return next;
+                        })
+                      }
+                    >
+                      {row.open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                      <span className="truncate">{row.pkg}</span>
+                      {isLocal && <span className="badge">{strings.panels.localBadge}</span>}
+                      <span style={{ marginLeft: "auto", color: "var(--text-muted)" }}>
+                        {row.count}
+                      </span>
+                    </button>
+                    {isLocal && (
+                      <button
+                        className="tree-btn"
+                        aria-label={strings.panels.removePackage}
+                        title={strings.panels.removePackage}
+                        onClick={() => void confirmRemovePackage(row.pkg)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
                 );
               }
 
@@ -264,6 +312,11 @@ export function InterfacesPanel({
                       onClick={() => setSelected(row.id)}
                     >
                       <span className="truncate">{row.entry.name}</span>
+                      {row.entry.local && (
+                        <span className="badge" style={{ marginLeft: "auto" }}>
+                          {strings.panels.localBadge}
+                        </span>
+                      )}
                     </button>
                     <button
                       className="tree-eye"

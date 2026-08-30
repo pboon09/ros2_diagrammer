@@ -112,17 +112,50 @@ const ROLE_ORDER = [
 export function documentToMarkdown(doc: DiagramDocument): string {
   const lines: string[] = [];
 
-  /** The devices and files with a manual connection to this node. */
-  const attached = (nodeId: string) => {
-    const partners = new Set<string>();
+  const describe = (id: string) => {
+    const device = doc.devices.find((d) => d.id === id);
+    if (device) return { name: device.name, type: device.category };
+    const file = doc.files.find((f) => f.id === id);
+    if (file) return { name: file.name, type: file.fileType };
+    const node = doc.nodes.find((n) => n.id === id);
+    return node ? { name: node.nodeName, type: "node" } : null;
+  };
+
+  /**
+   * The wiring drawn on canvas, from this node's point of view: an arrow coming
+   * in is ←, one going out is →, and heads at both ends — or a second arrow
+   * pointing back — collapse into a single ↔ line. Each link is listed once
+   * under this node; a device wired to two nodes appears under both, because
+   * those are two different links.
+   */
+  const wiring = (nodeId: string) => {
+    const byPartner = new Map<string, { toNode: boolean; fromNode: boolean }>();
     for (const connection of doc.connections) {
-      if (connection.sourceElementId === nodeId) partners.add(connection.targetElementId);
-      else if (connection.targetElementId === nodeId) partners.add(connection.sourceElementId);
+      const { sourceElementId: from, targetElementId: to, visual } = connection;
+      const partner = from === nodeId ? to : to === nodeId ? from : null;
+      if (!partner) continue;
+      const bothHeads =
+        (visual.arrowStartStyle ?? (visual.arrowStart ? "filled" : "none")) !== "none" &&
+        (visual.arrowEndStyle ?? (visual.arrowEnd ? "filled" : "none")) !== "none";
+      const entry = byPartner.get(partner) ?? { toNode: false, fromNode: false };
+      if (from === nodeId) entry.fromNode = true;
+      else entry.toNode = true;
+      if (bothHeads) {
+        entry.toNode = true;
+        entry.fromNode = true;
+      }
+      byPartner.set(partner, entry);
     }
-    return {
-      devices: doc.devices.filter((d) => partners.has(d.id)),
-      files: doc.files.filter((f) => partners.has(f.id)),
-    };
+
+    const rows: string[] = [];
+    for (const [partner, direction] of byPartner) {
+      const described = describe(partner);
+      if (!described) continue;
+      const glyph =
+        direction.toNode && direction.fromNode ? "↔" : direction.fromNode ? "→" : "←";
+      rows.push(`${glyph} ${described.name} (${described.type})`);
+    }
+    return rows;
   };
 
   const writeNode = (
@@ -143,9 +176,7 @@ export function documentToMarkdown(doc: DiagramDocument): string {
       }
     }
 
-    const { devices, files } = attached(node.id);
-    for (const device of devices) lines.push(`Devices: ${device.name} (${device.category})`);
-    for (const file of files) lines.push(`Files: ${file.name}`);
+    for (const row of wiring(node.id)) lines.push(row);
     lines.push("");
   };
 
