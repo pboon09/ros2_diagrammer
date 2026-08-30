@@ -60,11 +60,19 @@ function useShapeStyle(id: string, fallbackStyle: "none" | "solid" | "dashed") {
 }
 
 /** Live gesture state: the shape follows the pointer, the store hears on release. */
-function useTransformPreview(size: Size, rotation = 0) {
-  const [preview, setPreview] = useState<{ size?: Size; rotation?: number } | null>(null);
+function useTransformPreview(size: Size, rotation = 0, fontSize?: number) {
+  const [preview, setPreview] = useState<
+    { size?: Size; rotation?: number; corner?: boolean } | null
+  >(null);
+  // A corner drag scales the type with the box, the way Canva and Figma do.
+  const scale =
+    preview?.corner && preview.size && size.height > 0
+      ? preview.size.height / size.height
+      : 1;
   return {
     size: preview?.size ?? size,
     rotation: preview?.rotation ?? rotation,
+    fontSize: fontSize === undefined ? undefined : Math.max(8, Math.round(fontSize * scale)),
     onPreview: setPreview,
   };
 }
@@ -205,7 +213,7 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
   const annotation = (data as { annotation: Annotation }).annotation;
   const v = annotation.visual;
   const url = useAssetUrl(annotation.imageAssetId);
-  const live = useTransformPreview(v.size, v.rotation);
+  const live = useTransformPreview(v.size, v.rotation, v.fontSize);
   const verticalAlign = useUiStore((s) => s.verticalAlign[annotation.id]);
   const annotationStyle = useShapeStyle(annotation.id, annotation.visual.borderStyle);
   const base = {
@@ -234,15 +242,19 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
     />
   );
 
-  // Resizing a text box scales its type with it, rather than reflowing the box.
-  const scaleText = (size: { width: number; height: number }) =>
-    setVisual({
-      size,
-      fontSize: Math.max(
-        8,
-        Math.round(v.fontSize * (size.height / Math.max(1, v.size.height))),
-      ),
-    });
+  // A corner drag scales the type with the box; an edge drag only reflows it.
+  const scaleText = (size: { width: number; height: number }, corner?: boolean) =>
+    setVisual(
+      corner
+        ? {
+            size,
+            fontSize: Math.max(
+              8,
+              Math.round(v.fontSize * (size.height / Math.max(1, v.size.height))),
+            ),
+          }
+        : { size },
+    );
 
   if (annotation.kind === "text") {
     // Vertically centred by default, which is what a drawn text box looks like.
@@ -257,7 +269,7 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
             vertical === "top" ? "flex-start" : vertical === "bottom" ? "flex-end" : "center",
           height: live.size.height,
           color: cssColor(v.color),
-          fontSize: v.fontSize,
+          fontSize: live.fontSize ?? v.fontSize,
           fontWeight: v.fontWeight,
           fontStyle: v.fontStyle ?? "normal",
           textDecoration: v.textDecoration ?? "none",
@@ -310,6 +322,42 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
       }}
     >
       {overlay(60, 40)}
+      {/* A frame carries an optional label, edited in place like every other name. */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          display: "flex",
+          padding: 6,
+          justifyContent:
+            v.align === "center" ? "center" : v.align === "right" ? "flex-end" : "flex-start",
+          alignItems:
+            (verticalAlign ?? "top") === "middle"
+              ? "center"
+              : (verticalAlign ?? "top") === "bottom"
+                ? "flex-end"
+                : "flex-start",
+          pointerEvents: "none",
+        }}
+      >
+        <div style={{ pointerEvents: "auto", maxWidth: "100%" }}>
+          <InlineEdit
+            elementId={annotation.id}
+            className="truncate"
+            style={{
+              color: cssColor(v.color),
+              fontSize: live.fontSize ?? v.fontSize,
+              fontWeight: v.fontWeight,
+              fontStyle: v.fontStyle ?? "normal",
+              textDecoration: v.textDecoration ?? "none",
+            }}
+            value={annotation.text}
+            onCommit={(text) =>
+              useDocumentStore.getState().updateAnnotation(annotation.id, { text })
+            }
+          />
+        </div>
+      </div>
       <Handles />
     </div>
   );

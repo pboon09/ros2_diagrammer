@@ -285,7 +285,18 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   nodesRef.current = nodes;
 
   const onWaypointsChange = useCallback(
-    (key: string, waypoints: Vec2[]) => setEdgeOverride(key, { waypoints }),
+    (key: string, waypoints: Vec2[]) => {
+      // A manual arrow keeps its routing on the connection; only derived edges
+      // use edgeOverrides, and writing there would never be read back.
+      const connection = docRef.current.connections.find((c) => c.id === key);
+      if (connection) {
+        useDocumentStore
+          .getState()
+          .updateConnection(key, { visual: { ...connection.visual, waypoints } });
+        return;
+      }
+      setEdgeOverride(key, { waypoints });
+    },
     [setEdgeOverride],
   );
 
@@ -312,7 +323,8 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
               shape: doc.settings.defaultEdgeShape,
               ...visual,
             },
-            label: edge.resolvedName,
+            // No label by default: both endpoints already name the topic.
+            label: null,
             overrideKey: edge.key,
             onWaypointsChange,
           },
@@ -329,7 +341,9 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
         hidden: connection.visual.hidden === true,
         markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
         data: {
-          visual: connection.visual,
+          // A manual arrow's label is the only one that renders, so it travels
+          // with the visual the edge actually reads.
+          visual: { ...connection.visual, label: connection.label || null },
           label: connection.label,
           overrideKey: connection.id,
           onWaypointsChange,
@@ -460,7 +474,12 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
     ({ nodes: selected, edges: selectedEdges }: { nodes: Node[]; edges: Edge[] }) => {
       // Edge ids share the selection array; the inspector falls through to the
       // edge form for any id that is not an element.
-      const ids = [...selected.map((n) => n.id), ...selectedEdges.map((e) => e.id)];
+      const lockedIds = useUiStore.getState().locked;
+      const picked = selected.map((n) => n.id);
+      // One node is a direct click and may be locked; several is a marquee,
+      // which locked elements sit out of.
+      const kept = picked.length > 1 ? picked.filter((id) => !lockedIds.includes(id)) : picked;
+      const ids = [...kept, ...selectedEdges.map((e) => e.id)];
       const current = useDocumentStore.getState().selection;
       // An edge selects itself from its own hit path; React Flow reports no
       // nodes and no edges straight after, which would wipe it.

@@ -8,7 +8,7 @@ import type {
   EndpointRole,
 } from "../model/types.js";
 import { transaction, useDocumentStore } from "../store/documentStore.js";
-import { COMPATIBLE_ROLES, ROLE_ORDER, roleColor } from "../flow/roles.js";
+import { ROLE_ORDER, roleColor, shortType } from "../flow/roles.js";
 import { putAsset } from "../store/db.js";
 import { ColorPicker, cssColor } from "../ui/ColorPicker.tsx";
 import {
@@ -29,20 +29,16 @@ import {
   Type,
 } from "lucide-react";
 
-const KNOWN_TYPES = ["yaml", "yml", "urdf", "xacro", "pcd", "json", "py", "cpp", "cfg", "xml", "sdf"];
-
-/** bringup.launch.py reads as launch; map.yaml as yaml; anything else as other. */
-export function inferFileType(name: string): string {
-  const lower = name.toLowerCase();
-  if (/\.launch(\.[a-z]+)?$/.test(lower)) return "launch";
-  const suffix = lower.split(".").pop() ?? "";
-  if (suffix === lower) return "other";
-  if (suffix === "yml") return "yaml";
-  return KNOWN_TYPES.includes(suffix) ? suffix : "other";
-}
 import { useUiStore } from "../ui/uiStore.js";
 import { nextName } from "../ui/clipboard.js";
-import { fitToContent } from "../ui/fitToContent.js";
+import {
+  DEVICE_CATEGORIES,
+  deviceCategoryOf,
+  FILE_TYPES,
+  fileTypeOf,
+  inferFileType,
+  withSuffix,
+} from "../ui/elementKinds.js";
 import { alignElements, distributeElements } from "../ui/arrange.js";
 import { Segmented } from "../ui/primitives.tsx";
 import { InterfacePicker } from "./InterfacePicker.tsx";
@@ -112,6 +108,7 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
   };
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const [newPackageFor, setNewPackageFor] = useState<string | null>(null);
+  const [expandedEndpoint, setExpandedEndpoint] = useState<string | null>(null);
   const verticalAlign = useUiStore((s) => s.verticalAlign);
   const setVerticalAlign = useUiStore((s) => s.setVerticalAlign);
   const shapeStyle = useUiStore((s) => s.shapeStyle);
@@ -197,9 +194,6 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
   const id = selection[0]!;
   const lockRow = (
     <div className="insp-row mt-2">
-      <button className="btn" onClick={() => fitToContent([id])}>
-        {strings.editor.fitToContent}
-      </button>
       <button className="btn" onClick={() => toggleLocked([id])}>
         {locked.includes(id) ? strings.editor.unlock : strings.editor.lock}
       </button>
@@ -235,21 +229,7 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
             <option value="interface">interface</option>
           </select>
         </label>
-        <label className="insp-field">
-          <span className="panel-heading">Build type</span>
-          <select
-            className="field"
-            value={pkg.buildType}
-            onChange={(event) =>
-              store.updatePackage(pkg.id, {
-                buildType: event.target.value as "ament_cmake" | "ament_python",
-              })
-            }
-          >
-            <option value="ament_cmake">ament_cmake</option>
-            <option value="ament_python">ament_python</option>
-          </select>
-        </label>
+
         
         <label className="insp-field">
           <span className="panel-heading">{strings.panels.note}</span>
@@ -308,27 +288,34 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
               }}
             />
           ) : (
-            <select
-              className="field"
-              value={node.packageId ?? ""}
-              onChange={(event) => {
-                if (event.target.value === "__new") {
-                  setNewPackageFor(node.id);
-                  return;
+            <div className="insp-row">
+              <select
+                className="field"
+                value={node.packageId ?? ""}
+                onChange={(event) =>
+                  store.updateNode(node.id, { packageId: event.target.value || null })
                 }
-                store.updateNode(node.id, { packageId: event.target.value || null });
-              }}
-            >
-              <option value="">{strings.panels.ungrouped}</option>
-              {doc.packages
-                .filter((p) => p.kind === "pkg")
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              <option value="__new">{strings.panels.newPackage}</option>
-            </select>
+              >
+                <option value="">{strings.panels.ungrouped}</option>
+                {doc.packages
+                  .filter((p) => p.kind === "pkg")
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+              <span className="icon-group">
+                <button
+                  type="button"
+                  aria-label={strings.panels.newPackage}
+                  title={strings.panels.newPackage}
+                  onClick={() => setNewPackageFor(node.id)}
+                >
+                  <Plus size={16} />
+                </button>
+              </span>
+            </div>
           )}
         </div>
         <label className="insp-field">
@@ -366,80 +353,96 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
             </div>
             {endpoints
               .filter((e) => e.role === role)
-              .map((endpoint) => (
-                <div key={endpoint.id} className="inset rounded p-2 mt-2" style={{ minWidth: 0 }}>
-                  <input
-                    className="field mono mb-2"
-                    value={endpoint.name}
-                    onChange={(event) =>
-                      store.updateEndpoint(endpoint.id, { name: event.target.value })
-                    }
-                  />
-                  <div className="insp-row mb-2">
-                    <select
-                      className="field"
-                      style={{ flex: "0 0 92px" }}
-                      value={endpoint.nameScope}
-                      onChange={(event) =>
-                        store.updateEndpoint(endpoint.id, {
-                          nameScope: event.target.value as "relative" | "absolute",
-                        })
-                      }
-                    >
-                      <option value="relative">relative</option>
-                      <option value="absolute">absolute</option>
-                    </select>
-                    <button
-                      className="btn mono text-left"
-                      style={{ justifyContent: "flex-start" }}
-                      title={endpoint.interface}
-                      onClick={() => setPickerFor(endpoint.id)}
-                    >
-                      <span className="insp-value">{endpoint.interface}</span>
-                    </button>
-                  </div>
+              .map((endpoint) => {
+                const expanded = expandedEndpoint === endpoint.id;
+                return (
                   <div
-                    className="mono insp-value mb-2"
-                    style={{ color: "var(--text-muted)" }}
-                    title={resolveEndpointName(endpoint, node, nodePkg)}
-                  >
-                    {resolveEndpointName(endpoint, node, nodePkg)}
-                  </div>
-                  <div className="insp-row">
-                    <button
-                      className="btn"
-                      title="Move to the opposite section"
-                      onClick={() =>
-                        store.setEndpointRole(endpoint.id, COMPATIBLE_ROLES[role as EndpointRole])
+                    key={endpoint.id}
+                    className="endpoint-card"
+                    style={{ minWidth: 0 }}
+                    onBlur={(event) => {
+                      // Collapse when focus leaves the row entirely.
+                      if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+                        setExpandedEndpoint((current) =>
+                          current === endpoint.id ? null : current,
+                        );
                       }
-                    >
-                      → {strings.roles[COMPATIBLE_ROLES[role as EndpointRole]]}
-                    </button>
-                    <button
-                      className="btn"
-                      onClick={() => store.deleteElements([endpoint.id])}
-                    >
-                      Delete
-                    </button>
-                  </div>
+                    }}
+                  >
+                    {!expanded ? (
+                      <button
+                        className="endpoint-summary mono"
+                        onClick={() => setExpandedEndpoint(endpoint.id)}
+                        title={`${endpoint.name} : ${endpoint.interface}`}
+                      >
+                        <span className="insp-value">{endpoint.name}</span>
+                        <span
+                          className="insp-value"
+                          style={{ color: "var(--text-muted)", marginLeft: "auto" }}
+                        >
+                          {shortType(endpoint.interface, false)}
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="p-2">
+                        <input
+                          autoFocus
+                          className="field mono mb-2"
+                          value={endpoint.name}
+                          onChange={(event) =>
+                            store.updateEndpoint(endpoint.id, { name: event.target.value })
+                          }
+                        />
+                        <div className="insp-row mb-2">
+                          <select
+                            className="field"
+                            style={{ flex: "0 0 92px" }}
+                            value={endpoint.nameScope}
+                            onChange={(event) =>
+                              store.updateEndpoint(endpoint.id, {
+                                nameScope: event.target.value as "relative" | "absolute",
+                              })
+                            }
+                          >
+                            <option value="relative">relative</option>
+                            <option value="absolute">absolute</option>
+                          </select>
+                          <button
+                            className="btn mono text-left"
+                            style={{ justifyContent: "flex-start" }}
+                            title={endpoint.interface}
+                            onClick={() => setPickerFor(endpoint.id)}
+                          >
+                            <span className="insp-value">{endpoint.interface}</span>
+                          </button>
+                        </div>
+                        <button
+                          className="btn"
+                          onClick={() => store.deleteElements([endpoint.id])}
+                        >
+                          {strings.editor.delete}
+                        </button>
 
-                  {pickerFor === endpoint.id && (
-                    <div className="mt-1">
-                      <InterfacePicker
-                        database={database}
-                        role={endpoint.role}
-                        value={endpoint.interface}
-                        enabledPackages={doc.settings.enabledInterfacePackages}
-                        onPick={(fullType) => {
-                          store.updateEndpoint(endpoint.id, { interface: fullType });
-                          setPickerFor(null);
-                        }}
-                        onClose={() => setPickerFor(null)}
-                      />
-                    </div>
-                  )}
-                </div>
-              ))}
+                        {pickerFor === endpoint.id && (
+                          <div className="mt-1">
+                            <InterfacePicker
+                              database={database}
+                              role={endpoint.role}
+                              value={endpoint.interface}
+                              enabledPackages={doc.settings.enabledInterfacePackages}
+                              onPick={(fullType) => {
+                                store.updateEndpoint(endpoint.id, { interface: fullType });
+                                setPickerFor(null);
+                              }}
+                              onClose={() => setPickerFor(null)}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
           </div>
           );
         })}
@@ -451,27 +454,40 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
   }
 
   if (device) {
+    const category = deviceCategoryOf(device.category);
+    const CategoryIcon = category.icon;
     return (
       <div className="insp-section">
-        <Field label="Name" value={device.name} onCommit={(name) => store.updateDevice(device.id, { name })} />
-        <Field label="Category" value={device.category} onCommit={(category) => store.updateDevice(device.id, { category })} />
-        <label className="insp-field">
-          <span className="panel-heading">Image</span>
-          <input
-            className="field"
-            type="file"
-            accept="image/*"
-            onChange={async (event) => {
-              const chosen = event.target.files?.[0];
-              if (!chosen) return;
-              const assetId = await putAsset(chosen, chosen.name);
-              store.updateDevice(device.id, { imageAssetId: assetId });
-            }}
-          />
-        </label>
+        <div className="insp-field">
+          <span className="panel-heading">{strings.panels.category}</span>
+          <div className="insp-row">
+            <span
+              className="btn btn-auto"
+              style={{ color: cssColor(category.color), pointerEvents: "none" }}
+            >
+              <CategoryIcon size={16} />
+            </span>
+            <select
+              className="field"
+              value={device.category}
+              onChange={(event) =>
+                store.updateDevice(device.id, { category: event.target.value })
+              }
+            >
+              {DEVICE_CATEGORIES.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <Field
+          label={strings.panels.model}
+          value={device.name}
+          onCommit={(name) => store.updateDevice(device.id, { name })}
+        />
         <AppearanceSection
-          color={`token:border-strong`}
-          onColor={() => undefined}
           strokeWidth={shapeStyle[device.id]?.strokeWidth ?? 1}
           onStrokeWidth={(strokeWidth) => setShapeStyle(device.id, { strokeWidth })}
           lineStyle={
@@ -487,39 +503,7 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
               },
             });
           }}
-        >
-          <div className="toolbar-row mt-2">
-            <IconGroup<"above" | "inside" | "below">
-              label={strings.panels.label}
-              value={device.visual.labelPosition}
-              onChange={(labelPosition) =>
-                store.updateDevice(device.id, {
-                  visual: { ...device.visual, labelPosition },
-                })
-              }
-              options={[
-                { value: "above", icon: ChevronsUpDown, label: "Label above" },
-                { value: "inside", icon: AlignCenter, label: "Label inside" },
-                { value: "below", icon: ChevronsDownUp, label: "Label below" },
-              ]}
-            />
-            <IconToggles
-              label={strings.panels.textStyle}
-              options={[
-                {
-                  id: "show",
-                  icon: Type,
-                  label: "Show label",
-                  active: device.visual.showLabel,
-                  onToggle: () =>
-                    store.updateDevice(device.id, {
-                      visual: { ...device.visual, showLabel: !device.visual.showLabel },
-                    }),
-                },
-              ]}
-            />
-          </div>
-        </AppearanceSection>
+        />
         {lockRow}
         <button className="btn" onClick={() => store.deleteElements([device.id])}>Delete device</button>
       </div>
@@ -527,26 +511,52 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
   }
 
   if (file) {
+    const type = fileTypeOf(file.fileType);
+    const TypeIcon = type.icon;
     return (
       <div className="insp-section">
         <Field
           label="Name"
           value={file.name}
           mono
-          title={strings.panels.fileTypeHint}
           onCommit={(name) =>
-            store.updateFile(file.id, { name, fileType: inferFileType(name) })
+            store.updateFile(file.id, {
+              name: withSuffix(name, file.fileType),
+              fileType: inferFileType(withSuffix(name, file.fileType)),
+            })
           }
         />
         <div className="insp-field">
           <span className="panel-heading">{strings.panels.icon}</span>
-          <span className="badge" style={{ background: cssColor(file.visual.color) }}>
-            {file.fileType}
-          </span>
+          <div className="insp-row">
+            <span
+              className="btn btn-auto"
+              style={{ color: cssColor(type.color), pointerEvents: "none" }}
+            >
+              <TypeIcon size={16} />
+            </span>
+            <select
+              className="field"
+              value={file.fileType}
+              onChange={(event) => {
+                const next = event.target.value;
+                // Choosing a type renames the file to carry its suffix.
+                store.updateFile(file.id, {
+                  fileType: next,
+                  name: withSuffix(file.name, next),
+                  visual: { ...file.visual, color: fileTypeOf(next).color },
+                });
+              }}
+            >
+              {FILE_TYPES.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
         <AppearanceSection
-          color={file.visual.color}
-          onColor={(color) => store.updateFile(file.id, { visual: { ...file.visual, color } })}
           strokeWidth={shapeStyle[file.id]?.strokeWidth ?? 1}
           onStrokeWidth={(strokeWidth) => setShapeStyle(file.id, { strokeWidth })}
           lineStyle={
@@ -648,6 +658,34 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
                 value={annotation.visual.color}
                 label="Text colour"
                 onChange={(color) => patchVisual({ color })}
+              />
+            </div>
+          </div>
+        )}
+
+        {annotation.kind === "frame" && (
+          <div className="insp-field">
+            <span className="panel-heading">{strings.panels.label}</span>
+            <input
+              className="field mb-2"
+              value={annotation.text}
+              placeholder={strings.panels.frameLabel}
+              onChange={(event) =>
+                store.updateAnnotation(annotation.id, { text: event.target.value })
+              }
+            />
+            <div className="toolbar-row">
+              <IconGroup<"left" | "center" | "right">
+                label={strings.editor.alignLeft}
+                value={annotation.visual.align}
+                onChange={(align) => patchVisual({ align })}
+                options={HORIZONTAL_OPTIONS}
+              />
+              <IconGroup<"top" | "middle" | "bottom">
+                label={strings.editor.alignTop}
+                value={verticalAlign[annotation.id] ?? "top"}
+                onChange={(value) => setVerticalAlign(annotation.id, value)}
+                options={VERTICAL_OPTIONS}
               />
             </div>
           </div>

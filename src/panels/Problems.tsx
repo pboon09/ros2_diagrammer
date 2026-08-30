@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Info, XCircle } from "lucide-react";
+import { strings } from "../i18n/strings.js";
 import { validate, type Problem } from "../validate.js";
 import type { DiagramDocument } from "../model/types.js";
 import type { InterfaceDatabase } from "../ui/interfaceRegistry.js";
@@ -47,7 +48,7 @@ export function Problems({ problems }: { problems: Problem[] }) {
               })
             }
           >
-            {rule}
+            {strings.rules[rule]}
           </button>
         ))}
       </div>
@@ -77,12 +78,12 @@ export function Problems({ problems }: { problems: Problem[] }) {
                 );
               })()}
               <span
-                className="badge mono"
-                style={{ background: severityColor[problem.severity] }}
+                className="rule-name"
+                style={{ color: severityColor[problem.severity] }}
               >
-                {problem.rule}
-              </span>{" "}
-              {problem.message}
+                {strings.rules[problem.rule]}
+              </span>
+              <div>{problem.message}</div>
               {problem.hint && (
                 <div style={{ color: "var(--text-muted)", marginTop: 2 }}>
                   {problem.hint}

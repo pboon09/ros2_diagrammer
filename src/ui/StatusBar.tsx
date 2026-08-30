@@ -1,9 +1,15 @@
 import { useReactFlow, useViewport } from "@xyflow/react";
-import { Layers, Map, Minus, Plus, Maximize2 } from "lucide-react";
+import { AlertTriangle, FolderTree, Layers, Map, Maximize2, Minus, Plus } from "lucide-react";
 import { strings } from "../i18n/strings.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import { Button, Tooltip } from "./primitives.tsx";
 import { useUiStore, type DrawerTab } from "./uiStore.js";
+
+const TAB_ICON = {
+  explorer: FolderTree,
+  interfaces: Layers,
+  problems: AlertTriangle,
+} as const;
 
 const TABS: DrawerTab[] = ["explorer", "interfaces", "problems"];
 
@@ -31,7 +37,9 @@ export function StatusBar({ problemCount }: { problemCount: number }) {
         zIndex: 30,
       }}
     >
-      {TABS.map((tab) => (
+      {TABS.map((tab) => {
+        const Icon = TAB_ICON[tab];
+        return (
         <Button
           key={tab}
           variant="ghost"
@@ -39,11 +47,12 @@ export function StatusBar({ problemCount }: { problemCount: number }) {
           active={drawerOpen && drawerTab === tab}
           onClick={() => toggleDrawer(tab)}
         >
-          <Layers size={13} />
+          <Icon size={13} />
           {strings.panels[tab]}
           {tab === "problems" && problemCount > 0 ? ` (${problemCount})` : ""}
         </Button>
-      ))}
+        );
+      })}
 
       <span style={{ color: "var(--text-muted)", marginLeft: 12 }}>
         {selectionCount > 0 ? strings.editor.selected(selectionCount) : ""}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Bot,
   ChevronDown,
   FileDown,
   FileUp,
@@ -24,6 +25,7 @@ export function TopBar({
   onImport,
   onExportJson,
   onExportPng,
+  onCopyForAi,
 }: {
   errors: number;
   warnings: number;
@@ -32,6 +34,7 @@ export function TopBar({
   onImport: (file: File) => void;
   onExportJson: () => void;
   onExportPng: () => void;
+  onCopyForAi: () => void;
 }) {
   const name = useDocumentStore((s) => s.doc.document.name);
   const setDocumentMeta = useDocumentStore((s) => s.setDocumentMeta);
@@ -178,6 +181,18 @@ export function TopBar({
                 </span>
                 {strings.editor.exportImage}
                 <span className="menu-shortcut">⌘E</span>
+              </button>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  onCopyForAi();
+                  setExportOpen(false);
+                }}
+              >
+                <span className="menu-icon">
+                  <Bot size={14} />
+                </span>
+                {strings.editor.copyForAi}
               </button>
             </div>
           )}

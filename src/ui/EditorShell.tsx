@@ -34,7 +34,6 @@ import {
   Pencil,
   Plus,
   Route,
-  Scaling,
   Scissors,
   SquareDashed,
   Trash2,
@@ -44,7 +43,6 @@ import {
 } from "lucide-react";
 import { ContextMenu, type MenuItem } from "./ContextMenu.tsx";
 import { alignElements, distributeElements } from "./arrange.js";
-import { fitToContent } from "./fitToContent.js";
 import { ExportImageDialog, ExportJsonDialog, MergeDialog } from "./dialogs.tsx";
 import { EndpointPalette } from "./EndpointPalette.tsx";
 import { InspectorPanel } from "./InspectorPanel.tsx";
@@ -53,7 +51,7 @@ import {
   loadInterfaceDatabase,
   type InterfaceDatabase,
 } from "./interfaceRegistry.js";
-import { importDocumentJson } from "./io.js";
+import { documentToMarkdown, importDocumentJson } from "./io.js";
 import { LeftDrawer } from "./LeftDrawer.tsx";
 import {
   copyElements,
@@ -457,12 +455,6 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
       }
 
       items.push({
-        id: "fit",
-        label: strings.editor.fitToContent,
-        icon: <Scaling size={ICON} />,
-        onSelect: () => fitToContent(targets),
-      });
-      items.push({
         id: "lock",
         label: allLocked ? strings.editor.unlock : strings.editor.lock,
         icon: allLocked ? <LockOpen size={ICON} /> : <Lock size={ICON} />,
@@ -686,6 +678,13 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
         }
         onExportJson={() => setShowJsonExport(true)}
         onExportPng={() => setShowExport(true)}
+        onCopyForAi={() => {
+          const markdown = documentToMarkdown(doc, problems);
+          void navigator.clipboard
+            .writeText(markdown)
+            .then(() => setToast(strings.editor.copiedForAi(markdown.length)))
+            .catch(() => setToast(strings.editor.copyFailed));
+        }}
       />
 
       <ToolRail />

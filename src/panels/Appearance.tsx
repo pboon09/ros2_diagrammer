@@ -153,8 +153,8 @@ export function AppearanceSection({
   onLineStyle,
   children,
 }: {
-  color: string;
-  onColor: (next: string) => void;
+  color?: string;
+  onColor?: (next: string) => void;
   strokeWidth: number;
   onStrokeWidth: (next: number) => void;
   lineStyle: LineStyle;
@@ -164,9 +164,11 @@ export function AppearanceSection({
   return (
     <div className="insp-field">
       <span className="panel-heading">{strings.panels.appearance}</span>
-      <div className="toolbar-row mb-2">
-        <ColorPicker value={color} onChange={onColor} />
-      </div>
+      {color !== undefined && onColor && (
+        <div className="toolbar-row mb-2">
+          <ColorPicker value={color} onChange={onColor} />
+        </div>
+      )}
       <div className="insp-row mb-2">
         <label className="insp-value" style={{ color: "var(--text-muted)" }}>
           {strings.panels.strokeWidth}

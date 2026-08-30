@@ -4,6 +4,8 @@ import { readDocument } from "../model/schema.js";
 import type { DiagramDocument } from "../model/types.js";
 import { db } from "../store/db.js";
 import { contentBounds } from "./svgExport.js";
+import { resolveEndpointName } from "../model/resolve.js";
+import type { Problem } from "../validate.js";
 
 const blobToDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -70,6 +72,56 @@ export async function importDocumentJson(text: string) {
   if (!result.ok) return result;
   const document = await extractAssets(result.document);
   return { ok: true as const, document };
+}
+
+/**
+ * A compact Markdown view for pasting into a chat: structure and types only,
+ * no coordinates, colours or base64.
+ */
+export function documentToMarkdown(doc: DiagramDocument, problems: Problem[] = []): string {
+  const lines: string[] = [`# ${doc.document.name}`, ""];
+  const endpointsOf = (nodeId: string) => doc.endpoints.filter((e) => e.nodeId === nodeId);
+
+  const writeNode = (node: DiagramDocument["nodes"][number], pkg: DiagramDocument["packages"][number] | null) => {
+    lines.push(`### ${node.nodeName} (${node.executable})`);
+    if (node.description.trim()) lines.push(node.description.trim());
+    const rows = endpointsOf(node.id);
+    if (rows.length === 0) {
+      lines.push("_no endpoints_");
+    } else {
+      for (const endpoint of rows) {
+        lines.push(
+          `- ${endpoint.role} | ${resolveEndpointName(endpoint, node, pkg)} | ${endpoint.interface}`,
+        );
+      }
+    }
+    lines.push("");
+  };
+
+  for (const pkg of doc.packages) {
+    lines.push(`## ${pkg.name}${pkg.namespace ? ` (${pkg.namespace})` : ""}`);
+    if (pkg.description.trim()) lines.push(pkg.description.trim());
+    lines.push("");
+    for (const node of doc.nodes.filter((n) => n.packageId === pkg.id)) writeNode(node, pkg);
+  }
+
+  const loose = doc.nodes.filter((n) => n.packageId === null);
+  if (loose.length) {
+    lines.push("## (no package)", "");
+    for (const node of loose) writeNode(node, null);
+  }
+
+  if (problems.length) {
+    lines.push("## Problems", "");
+    for (const problem of problems) lines.push(`- ${problem.message}`);
+    lines.push("");
+  }
+
+  lines.push(
+    "---",
+    "Format: `##` package, `###` node, then one endpoint per line as `direction | topic | type`.",
+  );
+  return lines.join("\n");
 }
 
 export interface PngOptions {

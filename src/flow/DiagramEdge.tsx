@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -59,10 +59,15 @@ const buildPath = (
  */
 function DiagramEdgeImpl(props: EdgeProps) {
   const { screenToFlowPosition } = useReactFlow();
+  const [dragged, setDragged] = useState<{ index: number; x: number; y: number } | null>(null);
   const data = props.data as DiagramEdgeData | undefined;
   const visual = data?.visual ?? {};
   const shape: EdgeShape = visual.shape ?? "smoothstep";
-  const waypoints = visual.waypoints ?? [];
+  const stored = visual.waypoints ?? [];
+  // The dragged point follows the pointer; the rest come from the store.
+  const waypoints = dragged
+    ? stored.map((w, i) => (i === dragged.index ? { x: dragged.x, y: dragged.y } : w))
+    : stored;
 
   const points = [
     { x: props.sourceX, y: props.sourceY },
@@ -133,13 +138,37 @@ function DiagramEdgeImpl(props: EdgeProps) {
           <div
             key={index}
             className="nodrag nopan"
-            title="Double-click to remove this waypoint"
+            title="Drag to route, double-click to remove"
             onDoubleClick={(event) => {
               event.stopPropagation();
               data?.onWaypointsChange(
                 data.overrideKey,
                 waypoints.filter((_, i) => i !== index),
               );
+            }}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              event.preventDefault();
+              // Live drag in local state; the store hears once, on release.
+              const flow = screenToFlowPosition;
+              const move = (e: PointerEvent) => {
+                const at = flow({ x: e.clientX, y: e.clientY });
+                setDragged({ index, x: Math.round(at.x), y: Math.round(at.y) });
+              };
+              const up = (e: PointerEvent) => {
+                window.removeEventListener("pointermove", move);
+                window.removeEventListener("pointerup", up);
+                const at = flow({ x: e.clientX, y: e.clientY });
+                setDragged(null);
+                data?.onWaypointsChange(
+                  data.overrideKey,
+                  waypoints.map((w, i) =>
+                    i === index ? { x: Math.round(at.x), y: Math.round(at.y) } : w,
+                  ),
+                );
+              };
+              window.addEventListener("pointermove", move);
+              window.addEventListener("pointerup", up);
             }}
             style={{
               position: "absolute",
@@ -153,7 +182,7 @@ function DiagramEdgeImpl(props: EdgeProps) {
             }}
           />
         ))}
-        {data?.label && visual.label !== null && (
+        {visual.label && (
           <div
             className="mono nodrag nopan"
             style={{
@@ -168,7 +197,7 @@ function DiagramEdgeImpl(props: EdgeProps) {
               pointerEvents: "none",
             }}
           >
-            {visual.label ?? data.label}
+            {visual.label}
           </div>
         )}
       </EdgeLabelRenderer>

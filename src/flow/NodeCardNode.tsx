@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useDocumentStore } from "../store/documentStore.js";
 import { InlineEdit } from "./InlineEdit.tsx";
 import { Handles } from "./OtherNodes.tsx";
@@ -87,12 +87,48 @@ function Row({
 /** Cards resize in width only: their height follows the endpoint list. */
 const CARD_MIN = 260;
 const CARD_MAX = 520;
+const CARD_PADDING = 36;
+
+let scratch: CanvasRenderingContext2D | null = null;
+function textWidth(text: string, font: string): number {
+  if (!scratch) scratch = document.createElement("canvas").getContext("2d");
+  if (!scratch) return text.length * 7;
+  scratch.font = font;
+  return scratch.measureText(text).width;
+}
 
 function NodeCardNodeImpl({ data, selected }: NodeProps) {
   const cardData = data as NodeCardData;
   const { node, pkg, endpoints } = cardData;
   const [previewWidth, setPreviewWidth] = useState<number | null>(null);
-  const width = Math.min(CARD_MAX, Math.max(CARD_MIN, previewWidth ?? node.visual.width));
+
+  /**
+   * Automatic sizing: the card is never narrower than its longest row, so an
+   * automatic width can never clip. A manual resize wider than that still wins.
+   */
+  const fitWidth = useMemo(() => {
+    const rows = endpoints.map(
+      (e) =>
+        `${cardData.resolvedNames ? resolveEndpointName(e, node, pkg) : e.name} : ${shortType(
+          e.interface,
+          cardData.showPrefix,
+        )}`,
+    );
+    const header = Math.max(
+      textWidth(node.executable, "500 15px Rubik, system-ui, sans-serif"),
+      textWidth(`${pkg?.namespace ?? ""}/${node.nodeName}`, "500 13px Rubik, system-ui, sans-serif"),
+    );
+    const widest = rows.reduce(
+      (max, row) => Math.max(max, textWidth(row, "500 13px 'Ubuntu Mono', monospace")),
+      header,
+    );
+    return Math.min(CARD_MAX, Math.max(CARD_MIN, Math.ceil(widest + CARD_PADDING)));
+  }, [endpoints, node.executable, node.nodeName, pkg, cardData.showPrefix, cardData.resolvedNames]);
+
+  const width = Math.min(
+    CARD_MAX,
+    Math.max(CARD_MIN, previewWidth ?? Math.max(node.visual.width, fitWidth)),
+  );
   const namespace =
     node.namespaceOverride != null ? node.namespaceOverride : (pkg?.namespace ?? "");
 
