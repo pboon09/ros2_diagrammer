@@ -151,9 +151,13 @@ export function searchInterfaces(
   const inScope = (e: InterfaceEntry) =>
     e.kind === kind && (allowed.size === 0 || allowed.has(e.package) || e.local);
   if (!query.trim()) return database.entries.filter(inScope).slice(0, limit);
+  const term = query.trim().toLowerCase();
+  // Fuse ranks well but its fuzziness lets "Statistic" answer "Twist", so the
+  // hit has to actually contain what was typed.
+  const contains = (e: InterfaceEntry) => entryKey(e).toLowerCase().includes(term);
   return database.fuse
     .search(query)
     .map((hit) => hit.item)
-    .filter(inScope)
+    .filter((e) => inScope(e) && contains(e))
     .slice(0, limit);
 }

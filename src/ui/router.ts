@@ -48,6 +48,9 @@ export function useRoute(): [Route, (next: Route, replace?: boolean) => void] {
     const path = routePath(next);
     if (path !== window.location.pathname) {
       window.history[replace ? "replaceState" : "pushState"]({}, "", path);
+      // pushState fires no event, so every other useRoute instance — App's, in
+      // particular — would keep rendering the previous route.
+      window.dispatchEvent(new PopStateEvent("popstate"));
     }
     setRoute(next);
   };

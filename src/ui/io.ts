@@ -72,10 +72,44 @@ export async function importDocumentJson(text: string) {
 }
 
 export interface PngOptions {
-  scale: 1 | 2 | 3 | 4;
+  scale: number;
   transparent: boolean;
   backgroundColor: string;
   selectionOnly: boolean;
+  includeGrid: boolean;
+  padding: number;
+}
+
+/** What a JSON export will cost, so the size is known before the download. */
+export async function summariseJsonExport(doc: DiagramDocument) {
+  const elements =
+    doc.packages.length +
+    doc.nodes.length +
+    doc.devices.length +
+    doc.files.length +
+    doc.annotations.length;
+  const assetIds = new Set<string>();
+  for (const device of doc.devices) if (device.imageAssetId) assetIds.add(device.imageAssetId);
+  for (const a of doc.annotations) if (a.imageAssetId) assetIds.add(a.imageAssetId);
+  let imageBytes = 0;
+  for (const id of assetIds) {
+    const stored = await db.assets.get(id);
+    if (stored) imageBytes += stored.byteSize;
+  }
+  const withoutImages = writeCanonical({ ...doc, assets: {} }).length;
+  return {
+    elements,
+    images: assetIds.size,
+    // base64 costs about a third more than the raw bytes.
+    bytesWithImages: withoutImages + Math.round(imageBytes * 1.37),
+    bytesWithoutImages: withoutImages,
+  };
+}
+
+export async function exportDocumentJsonWithoutImages(doc: DiagramDocument) {
+  const safeName = doc.document.name.replace(/[^\w.-]+/g, "_") || "diagram";
+  // imageAssetId references stay, so a teammate holding the images resolves them.
+  downloadText(`${safeName}.rosdiag.json`, writeCanonical({ ...doc, assets: {} }));
 }
 
 const cssVar = (name: string) =>
@@ -101,7 +135,12 @@ export async function exportPng(options: PngOptions): Promise<string> {
       : { backgroundColor: options.backgroundColor || cssVar("--bg-canvas") }),
     filter: (element) => {
       if (!(element instanceof HTMLElement)) return true;
+      // Blanket opt-out for in-viewport affordances that are chrome, not content.
+      if (element.dataset.exportIgnore !== undefined) return false;
       const className = element.className?.toString?.() ?? "";
+      if (!options.includeGrid && className.includes("react-flow__background")) {
+        return false;
+      }
       return !(
         className.includes("react-flow__minimap") ||
         className.includes("react-flow__controls") ||

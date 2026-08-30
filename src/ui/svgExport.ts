@@ -1,0 +1,341 @@
+import { computeDerivedEdges } from "../model/autoConnect.js";
+import { resolveEndpointName } from "../model/resolve.js";
+import type { DiagramDocument } from "../model/types.js";
+import { db } from "../store/db.js";
+import { resolvedColor } from "./ColorPicker.tsx";
+import { ROLE_ORDER, roleColor, shortType } from "../flow/roles.js";
+
+export interface SvgOptions {
+  /** Multiplies width/height only: viewBox stays at the content's own units. */
+  scale: number;
+  padding: number;
+  transparent: boolean;
+  backgroundColor: string;
+  includeGrid: boolean;
+  selectionOnly: boolean;
+  selection: string[];
+  textAsPaths: boolean;
+}
+
+const CARD_HEADER = 46;
+const ROW = 22;
+const SECTION_HEADER = 20;
+const FONT_UI = "DM Sans, system-ui, sans-serif";
+const FONT_MONO = "Ubuntu Mono, ui-monospace, monospace";
+const FONT_BRAND = "Rubik, system-ui, sans-serif";
+
+const escape = (text: string) =>
+  text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+const token = (value: string) => resolvedColor(value);
+
+/** Height a node card occupies, mirroring what NodeCardNode renders. */
+function cardHeight(doc: DiagramDocument, nodeId: string) {
+  const endpoints = doc.endpoints.filter((e) => e.nodeId === nodeId);
+  let height = CARD_HEADER;
+  for (const role of ROLE_ORDER) {
+    const rows = endpoints.filter((e) => e.role === role);
+    if (rows.length === 0) continue;
+    height += SECTION_HEADER + rows.length * ROW + 8;
+  }
+  return height;
+}
+
+async function imageDataUrl(assetId: string | null): Promise<string | null> {
+  if (!assetId) return null;
+  const asset = await db.assets.get(assetId);
+  if (!asset) return null;
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(asset.blob);
+  });
+}
+
+/**
+ * True vector output: every shape becomes rect/line/path/text, so the file opens
+ * with selectable text. No foreignObject, no rasterised canvas.
+ */
+export async function exportSvg(
+  doc: DiagramDocument,
+  options: SvgOptions,
+): Promise<string> {
+  const keep = (id: string) =>
+    !options.selectionOnly || options.selection.includes(id);
+
+  const parts: string[] = [];
+  const boxes: { x: number; y: number; w: number; h: number }[] = [];
+
+  const text = (
+    x: number,
+    y: number,
+    content: string,
+    opts: { font?: string; size?: number; weight?: number; fill?: string; anchor?: string } = {},
+  ) =>
+    `<text x="${x}" y="${y}" font-family="${opts.font ?? FONT_UI}" font-size="${
+      opts.size ?? 13
+    }" font-weight="${opts.weight ?? 400}" fill="${opts.fill ?? token("token:text")}"${
+      opts.anchor ? ` text-anchor="${opts.anchor}"` : ""
+    }>${escape(content)}</text>`;
+
+  // ---- packages are logical only; nothing to draw ----
+
+  // ---- annotations (text, image, shape frame) ----
+  for (const annotation of doc.annotations) {
+    if (!keep(annotation.id)) continue;
+    const v = annotation.visual;
+    const { x, y } = v.position;
+    boxes.push({ x, y, w: v.size.width, h: v.size.height });
+    const rotate = v.rotation
+      ? ` transform="rotate(${v.rotation} ${x + v.size.width / 2} ${y + v.size.height / 2})"`
+      : "";
+
+    if (annotation.kind === "text") {
+      const anchor = v.align === "center" ? "middle" : v.align === "right" ? "end" : "start";
+      const tx = v.align === "center" ? x + v.size.width / 2 : v.align === "right" ? x + v.size.width : x;
+      parts.push(
+        `<g${rotate}>${
+          `<text x="${tx}" y="${y + v.fontSize}" font-family="${FONT_UI}" font-size="${
+            v.fontSize
+          }" font-weight="${v.fontWeight}" fill="${token(v.color)}" text-anchor="${anchor}"${
+            v.fontStyle === "italic" ? ' font-style="italic"' : ""
+          }${v.textDecoration === "underline" ? ' text-decoration="underline"' : ""}>${escape(
+            annotation.text,
+          )}</text>`
+        }</g>`,
+      );
+    } else if (annotation.kind === "image") {
+      const href = await imageDataUrl(annotation.imageAssetId);
+      if (href) {
+        parts.push(
+          `<image x="${x}" y="${y}" width="${v.size.width}" height="${v.size.height}" href="${href}"${rotate}/>`,
+        );
+      }
+    } else {
+      parts.push(
+        `<rect x="${x}" y="${y}" width="${v.size.width}" height="${v.size.height}" rx="${
+          v.borderRadius
+        }" fill="${v.fill === "transparent" ? "none" : token(v.fill)}" stroke="${token(
+          v.borderColor,
+        )}" stroke-width="1"${
+          v.borderStyle === "dashed" ? ' stroke-dasharray="6 4"' : ""
+        }${v.borderStyle === "none" ? ' stroke="none"' : ""}${rotate}/>`,
+      );
+    }
+  }
+
+  // ---- devices ----
+  for (const device of doc.devices) {
+    if (!keep(device.id)) continue;
+    const v = device.visual;
+    boxes.push({ x: v.position.x, y: v.position.y, w: v.size.width, h: v.size.height + 20 });
+    const href = await imageDataUrl(device.imageAssetId);
+    if (href) {
+      parts.push(
+        `<image x="${v.position.x}" y="${v.position.y}" width="${v.size.width}" height="${v.size.height}" href="${href}"/>`,
+      );
+    } else {
+      parts.push(
+        `<rect x="${v.position.x}" y="${v.position.y}" width="${v.size.width}" height="${
+          v.size.height
+        }" rx="6" fill="${token("token:surface-2")}" stroke="${token(
+          "token:border-strong",
+        )}"/>`,
+      );
+    }
+    if (v.showLabel) {
+      parts.push(
+        text(v.position.x + v.size.width / 2, v.position.y + v.size.height + 15, device.name, {
+          anchor: "middle",
+          fill: token("token:text-muted"),
+        }),
+      );
+    }
+  }
+
+  // ---- files ----
+  for (const file of doc.files) {
+    if (!keep(file.id)) continue;
+    const v = file.visual;
+    boxes.push({ x: v.position.x, y: v.position.y, w: v.size.width, h: v.size.height });
+    parts.push(
+      `<rect x="${v.position.x}" y="${v.position.y}" width="${v.size.width}" height="${
+        v.size.height
+      }" rx="6" fill="${token("token:surface")}" stroke="${token(file.visual.color)}"${
+        v.borderStyle === "dashed" ? ' stroke-dasharray="6 4"' : ""
+      }/>`,
+      text(
+        v.position.x + v.size.width / 2,
+        v.position.y + v.size.height / 2 + 5,
+        `${file.fileType}  ${file.name}`,
+        { anchor: "middle" },
+      ),
+    );
+  }
+
+  // ---- node cards ----
+  const cardTops = new Map<string, { x: number; y: number; w: number; h: number }>();
+  for (const node of doc.nodes) {
+    if (!keep(node.id)) continue;
+    const v = node.visual;
+    const width = v.width;
+    const height = cardHeight(doc, node.id);
+    const box = { x: v.position.x, y: v.position.y, w: width, h: height };
+    cardTops.set(node.id, box);
+    boxes.push(box);
+    const pkg = node.packageId ? (doc.packages.find((p) => p.id === node.packageId) ?? null) : null;
+
+    parts.push(
+      `<rect x="${box.x}" y="${box.y}" width="${width}" height="${height}" rx="6" fill="${token(
+        "token:surface",
+      )}" stroke="${token("token:border-strong")}"/>`,
+      text(box.x + 12, box.y + 20, node.executable, { font: FONT_BRAND, size: 15, weight: 500 }),
+      text(box.x + 12, box.y + 38, `${pkg?.namespace ?? ""}/${node.nodeName}`, {
+        font: FONT_BRAND,
+        size: 13,
+        weight: 500,
+        fill: token("token:text-muted"),
+      }),
+    );
+
+    let cursor = box.y + CARD_HEADER;
+    const endpoints = doc.endpoints.filter((e) => e.nodeId === node.id);
+    for (const role of ROLE_ORDER) {
+      const rows = endpoints.filter((e) => e.role === role);
+      if (rows.length === 0) continue;
+      parts.push(
+        `<line x1="${box.x}" y1="${cursor}" x2="${box.x + width}" y2="${cursor}" stroke="${token(
+          "token:border",
+        )}"/>`,
+        text(box.x + 12, cursor + 14, role.toUpperCase(), {
+          size: 11,
+          weight: 700,
+          fill: token(roleColor(role).replace("var(--", "token:").replace(")", "")),
+        }),
+      );
+      cursor += SECTION_HEADER;
+      for (const endpoint of rows) {
+        const label = resolveEndpointName(endpoint, node, pkg);
+        parts.push(
+          text(
+            box.x + 12,
+            cursor + 15,
+            `${label} : ${shortType(endpoint.interface, doc.settings.showInterfacePackagePrefix)}`,
+            { font: FONT_MONO, size: 13 },
+          ),
+        );
+        cursor += ROW;
+      }
+      cursor += 8;
+    }
+  }
+
+  // ---- edges: straight lines between card centres, arrowhead as a path ----
+  const centre = (id: string) => {
+    const box = cardTops.get(id);
+    if (box) return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    const other =
+      doc.devices.find((d) => d.id === id) ??
+      doc.files.find((f) => f.id === id) ??
+      doc.annotations.find((a) => a.id === id);
+    if (!other) return null;
+    return {
+      x: other.visual.position.x + other.visual.size.width / 2,
+      y: other.visual.position.y + other.visual.size.height / 2,
+    };
+  };
+
+  const edgeLine = (from: string, to: string, color: string, dashed: boolean, label: string) => {
+    const a = centre(from);
+    const b = centre(to);
+    if (!a || !b) return;
+    parts.push(
+      `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${color}" stroke-width="1.5"${
+        dashed ? ' stroke-dasharray="6 4"' : ""
+      } marker-end="url(#arrow)"/>`,
+    );
+    if (label) {
+      parts.push(
+        text((a.x + b.x) / 2, (a.y + b.y) / 2 - 4, label, {
+          font: FONT_MONO,
+          size: 12,
+          anchor: "middle",
+          fill: token("token:text-muted"),
+        }),
+      );
+    }
+  };
+
+  for (const edge of computeDerivedEdges(doc)) {
+    if (!keep(edge.sourceNodeId) || !keep(edge.targetNodeId)) continue;
+    const override = doc.edgeOverrides[edge.key];
+    if (override?.hidden) continue;
+    edgeLine(
+      edge.sourceNodeId,
+      edge.targetNodeId,
+      edge.typeMismatch ? token("token:error") : token(override?.color ?? "token:publisher"),
+      false,
+      edge.resolvedName,
+    );
+  }
+  for (const connection of doc.connections) {
+    if (!keep(connection.sourceElementId) || !keep(connection.targetElementId)) continue;
+    if (connection.visual.hidden) continue;
+    edgeLine(
+      connection.sourceElementId,
+      connection.targetElementId,
+      token(connection.visual.color ?? "#FD5E02"),
+      connection.visual.dashed !== false,
+      connection.label ?? "",
+    );
+  }
+
+  if (boxes.length === 0) throw new Error("Nothing to export.");
+  const minX = Math.min(...boxes.map((b) => b.x)) - options.padding;
+  const minY = Math.min(...boxes.map((b) => b.y)) - options.padding;
+  const maxX = Math.max(...boxes.map((b) => b.x + b.w)) + options.padding;
+  const maxY = Math.max(...boxes.map((b) => b.y + b.h)) + options.padding;
+  const width = Math.round(maxX - minX);
+  const height = Math.round(maxY - minY);
+  const scale = options.scale > 0 ? options.scale : 1;
+  const outWidth = Math.round(width * scale);
+  const outHeight = Math.round(height * scale);
+
+  const grid = options.includeGrid
+    ? `<pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="${token(
+        "token:dot",
+      )}"/></pattern><rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="url(#grid)"/>`
+    : "";
+
+  const background = options.transparent
+    ? ""
+    : `<rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="${
+        options.backgroundColor || token("token:bg-canvas")
+      }"/>`;
+
+  // "Text as paths" is not a real vectorisation — without a font parser the
+  // honest fallback is to keep the glyphs and state it in the file.
+  const note = options.textAsPaths
+    ? `<!-- text kept as <text>: converting to outlines needs a font parser, which this build does not bundle -->`
+    : "";
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${outWidth}" height="${outHeight}" viewBox="${minX} ${minY} ${width} ${height}">`,
+    note,
+    `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"/></marker>${grid ? "" : ""}</defs>`,
+    background,
+    grid,
+    ...parts,
+    "</svg>",
+  ].join("\n");
+}
+
+export const svgDimensions = (svg: string) => {
+  const match = /width="(\d+)" height="(\d+)"/.exec(svg);
+  return match ? { width: Number(match[1]), height: Number(match[2]) } : null;
+};

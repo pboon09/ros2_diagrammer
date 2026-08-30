@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { strings } from "./i18n/strings.js";
-import { EditorView } from "./ui/EditorView.tsx";
+import { EditorShell } from "./ui/EditorShell.tsx";
 import { LandingView } from "./ui/LandingView.tsx";
 import { LoadingView } from "./ui/LoadingView.tsx";
 import { PrivacyView } from "./ui/PrivacyView.tsx";
@@ -99,7 +99,7 @@ export function App() {
     if (!ready) {
       return <LoadingView status={status} failed={failed} progress={progress} />;
     }
-    return <EditorView database={database} />;
+    return <EditorShell database={database} />;
   }
 
   return (

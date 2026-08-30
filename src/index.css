@@ -46,18 +46,18 @@
   --warning: #b47500;
 }
 
-/* Mid-slate dark theme: lifted well off black so it reads as a surface, not a void. */
+/* Warm neutral dark theme: lifted off black so it reads as a surface, not a void. */
 [data-theme="dark"] {
-  --bg: #1a1f2b;
-  --bg-canvas: #151a24;
-  --dot: #2e394b;
-  --surface: #212836;
-  --surface-2: #2a3242;
-  --border: #354054;
-  --border-strong: #4b5872;
-  --text: #e9edf4;
-  --text-muted: #a3b0c4;
-  --accent: #ff8a4c;
+  --bg: #15161a;
+  --bg-canvas: #121316;
+  --dot: #2b2d34;
+  --surface: #1c1e23;
+  --surface-2: #24262d;
+  --border: #2f323a;
+  --border-strong: #454955;
+  --text: #ece9e4;
+  --text-muted: #a49f97;
+  --accent: #ff7a3d;
 
   --publisher: #3fd9a4;
   --subscriber: #4fc9ec;
@@ -80,13 +80,15 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  font-size: 14px;
   font-feature-settings: "cv05", "ss01", "tnum";
 }
 
+/* Ubuntu Mono is reserved for topic names and interface type strings. */
 .mono {
   font-family: var(--font-mono);
-  /* Ubuntu Mono runs small next to DM Sans; nudge it back to matching size. */
-  font-size: 1.06em;
+  font-size: 13px;
+  font-weight: 500;
 }
 .display {
   font-family: var(--font-display);
@@ -114,15 +116,324 @@ body {
   border-top: 1px solid var(--border);
   padding: 8px 12px;
 }
+/* Node card only: the uppercase run matches the printed TikZ reference. */
 .section-heading {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 .endpoint-row {
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 22px;
+  /* name | colon | type — the type column is the only one allowed to shrink. */
+  display: grid;
+  grid-template-columns: auto 1ch 1fr auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.advanced > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 6px 0;
+}
+.advanced > summary::-webkit-details-marker {
+  display: none;
+}
+.advanced > summary::before {
+  content: "\203A";
+  display: inline-block;
+  margin-right: 6px;
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.advanced[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+/* ---------- right inspector: one rhythm, nothing escapes 280px ---------- */
+
+.inspector-panel {
+  --gutter: 16px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+.inspector-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px var(--gutter);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.inspector-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px var(--gutter) 20px;
+}
+
+/* Every descendant is allowed to shrink, so nothing can widen the panel. */
+.inspector-body *,
+.inspector-body *::before,
+.inspector-body *::after {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.insp-section + .insp-section {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.insp-field {
+  display: block;
+  margin-bottom: 12px;
+  min-width: 0;
+}
+.insp-field > .panel-heading {
+  display: block;
+  margin-bottom: 4px;
+}
+/* One height for every control, labels always above them. */
+.inspector-body .field,
+.inspector-body select.field,
+.inspector-body .btn {
+  width: 100%;
+  height: 32px;
+  box-sizing: border-box;
+}
+.inspector-body textarea.field {
+  height: auto;
+  min-height: 72px;
+  resize: vertical;
+}
+.inspector-body input[type="color"].field {
+  padding: 2px;
+}
+.insp-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.insp-row > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.insp-row > .btn-auto {
+  flex: 0 0 auto;
+  width: auto;
+  padding: 0 10px;
+}
+.insp-value {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.insp-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  min-width: 0;
+}
+
+/* ---------- explorer tree: one 28px row, one 8px grid, every depth ---------- */
+
+.tree {
+  --row: 28px;
+  --indent: 16px;
+}
+.tree-row {
+  display: grid;
+  grid-template-columns: 16px 1fr auto auto 24px;
+  align-items: center;
+  gap: 8px;
+  height: var(--row);
+  padding-left: calc(var(--depth) * var(--indent));
+  padding-right: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  position: relative;
+}
+/* One hairline per level of nesting, so depth reads without counting. */
+.tree-row::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--depth) * var(--indent) - 8px);
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+  display: var(--guide, block);
+}
+.tree-row[style*="--depth: 0"]::before {
+  display: none;
+}
+.tree-row:hover {
+  background: var(--surface-2);
+}
+.tree-row.is-selected {
+  background: color-mix(in srgb, var(--brand-500) 14%, transparent);
+}
+.tree-chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+}
+.tree-name {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-leaf {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.tree-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: right;
+  min-width: 16px;
+}
+.tree-action {
+  cursor: pointer;
+}
+.tree-action:hover {
+  color: var(--accent);
+}
+.tree-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+.tree-row:hover .tree-actions,
+.tree-row:focus-within .tree-actions {
+  opacity: 1;
+}
+.tree-eye {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  color: var(--text-muted);
+}
+.tree-role .tree-name {
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- IDL preview ---------- */
+
+.idl {
+  font-family: var(--font-mono);
+  font-size: 12px;
   line-height: 18px;
+  white-space: pre-wrap;
+}
+.idl-comment {
+  color: var(--text-muted);
+  font-style: italic;
+}
+.idl-type {
+  color: var(--brand-600);
+}
+[data-theme="dark"] .idl-type {
+  color: var(--brand-300);
+}
+.idl-name {
+  color: var(--text);
+}
+.idl-const {
+  color: var(--serviceClient);
+  font-weight: 700;
+}
+.idl-sep {
+  color: var(--text-muted);
+}
+
+.react-flow__node {
+  transition:
+    width 120ms cubic-bezier(0.2, 0, 0, 1),
+    height 120ms cubic-bezier(0.2, 0, 0, 1),
+    transform 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+/* A transition on a dragged node lags the cursor, so it is off mid-gesture. */
+.react-flow__node.dragging,
+.react-flow__node.dragging * ,
+.react-flow.connecting .react-flow__node {
+  transition: none !important;
+}
+
+.placement-ghost {
+  position: fixed;
+  z-index: 40;
+  pointer-events: none;
+  border: 1px dashed var(--accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--brand-500) 8%, transparent);
+}
+
+.shape-handle {
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+  border: 1px solid var(--surface);
+  opacity: 0;
+  transition: opacity 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+.react-flow__node:hover .shape-handle,
+.react-flow.connecting .shape-handle,
+.shape-handle.connectionindicator:hover {
+  opacity: 1;
+}
+
+.react-flow__node.is-locked {
+  cursor: not-allowed;
+}
+.react-flow__node.is-locked::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  outline: 1px dashed var(--text-muted);
+  outline-offset: 2px;
+}
+
+.rotate-handle {
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+  cursor: grab;
+  z-index: 5;
 }
 .endpoint-row.is-mismatch {
   text-decoration: underline wavy var(--error);
@@ -137,40 +448,266 @@ body {
   background: var(--surface-2);
 }
 
+/* ---------- button system ---------- */
+
 .btn {
-  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
   border-radius: 6px;
-  padding: 4px 10px;
-  font-size: 12px;
-  background: var(--surface);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
   color: var(--text);
+  background: var(--surface-2);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 140ms cubic-bezier(0.2, 0, 0, 1),
+    color 140ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 140ms cubic-bezier(0.2, 0, 0, 1);
 }
 .btn:hover {
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--surface-2) 60%, var(--border) 40%);
 }
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--brand-500);
+  border-color: var(--brand-600);
   color: #fff;
+  box-shadow: 0 6px 16px -8px rgb(253 94 2 / 0.55);
 }
 .btn-primary:hover {
-  filter: brightness(1.05);
-  background: var(--accent);
+  background: var(--brand-600);
+}
+
+.btn-ghost {
+  background: transparent;
+}
+.btn-ghost:hover {
+  background: var(--surface-2);
+}
+
+.btn-icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+.btn-icon:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.btn-icon.is-active {
+  background: color-mix(in srgb, var(--brand-500) 16%, transparent);
+  color: var(--accent);
+}
+
+.btn-sm {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.segmented > button {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font: 500 13px var(--font-sans);
+  cursor: pointer;
+}
+.segmented > button.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
 }
 
 .field {
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--surface);
   color: var(--text);
-  padding: 3px 6px;
-  font-size: 12px;
+  padding: 6px 8px;
+  font-size: 13px;
   width: 100%;
 }
 .field:focus-visible,
-.btn:focus-visible {
+.btn:focus-visible,
+.segmented > button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+/* ---------- editor shell: canvas is the only layout child ---------- */
+
+.editor-root {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+.canvas-layer {
+  position: absolute;
+  inset: 0;
+}
+.overlay {
+  position: absolute;
+  z-index: 10;
+  pointer-events: auto;
+}
+.overlay-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 24px 48px -32px rgb(0 0 0 / 0.45);
+}
+
+.tool-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+  width: 48px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 200px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 24px 48px -24px rgb(0 0 0 / 0.45);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font: 500 13px var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.menu-item:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.menu-item:disabled {
+  color: var(--text-muted);
+  opacity: 0.6;
+  cursor: default;
+}
+.menu-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  flex: 0 0 16px;
+  color: var(--text-muted);
+}
+.menu-shortcut {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+/* Sentence-case section label, used everywhere except the node card headings. */
+.panel-heading {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.badge {
+  font-size: 12px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.menu-item.is-selected {
+  background: color-mix(in srgb, var(--brand-500) 16%, transparent);
+  color: var(--accent);
+}
+
+.split-divider {
+  height: 7px;
+  flex: 0 0 auto;
+  cursor: row-resize;
+  position: relative;
+}
+.split-divider::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 3px;
+  height: 1px;
+  background: var(--border);
+}
+.split-divider:hover::after {
+  background: var(--accent);
+}
+
+.drawer-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 21;
+}
+.drawer-resizer:hover {
+  background: color-mix(in srgb, var(--brand-500) 30%, transparent);
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 70;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 500;
+  pointer-events: none;
+  white-space: nowrap;
 }
 
 .react-flow__edge.is-hidden {
