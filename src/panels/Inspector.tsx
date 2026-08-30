@@ -2,6 +2,7 @@ import { useState } from "react";
 import { strings } from "../i18n/strings.js";
 import { resolveEndpointName } from "../model/resolve.js";
 import type {
+  Annotation,
   EdgeShape,
   EndpointRole,
   SectionVisibility,
@@ -9,6 +10,10 @@ import type {
 import { useDocumentStore } from "../store/documentStore.js";
 import { COMPATIBLE_ROLES, ROLE_ORDER, roleColor } from "../flow/roles.js";
 import { putAsset } from "../store/db.js";
+import { ColorPicker } from "../ui/ColorPicker.tsx";
+import { useUiStore } from "../ui/uiStore.js";
+import { alignElements, distributeElements } from "../ui/arrange.js";
+import { Segmented } from "../ui/primitives.tsx";
 import { InterfacePicker } from "./InterfacePicker.tsx";
 import type { InterfaceDatabase } from "../ui/interfaceRegistry.js";
 
@@ -20,19 +25,19 @@ function Field({
   value,
   onCommit,
   mono = false,
+  title,
 }: {
   label: string;
   value: string;
   onCommit: (next: string) => void;
   mono?: boolean;
+  title?: string;
 }) {
   const [draft, setDraft] = useState(value);
   const [editing, setEditing] = useState(false);
   return (
-    <label className="block mb-1.5">
-      <span className="text-[10px] uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
-        {label}
-      </span>
+    <label className="insp-field" title={title}>
+      <span className="panel-heading insp-value">{label}</span>
       <input
         className={`field ${mono ? "mono" : ""}`}
         value={editing ? draft : value}
@@ -61,12 +66,30 @@ function Field({
 export function Inspector({ database }: { database: InterfaceDatabase | null }) {
   const doc = useDocumentStore((s) => s.doc);
   const selection = useDocumentStore((s) => s.selection);
-  const store = useDocumentStore();
+  // Actions are stable references, so subscribing to each one keeps the
+  // Inspector out of every unrelated store update (a drag used to re-render it).
+  const store = {
+    deleteElements: useDocumentStore((s) => s.deleteElements),
+    updatePackage: useDocumentStore((s) => s.updatePackage),
+    updateNode: useDocumentStore((s) => s.updateNode),
+    updateEndpoint: useDocumentStore((s) => s.updateEndpoint),
+    updateDevice: useDocumentStore((s) => s.updateDevice),
+    updateFile: useDocumentStore((s) => s.updateFile),
+    updateAnnotation: useDocumentStore((s) => s.updateAnnotation),
+    updateConnection: useDocumentStore((s) => s.updateConnection),
+    addEndpoint: useDocumentStore((s) => s.addEndpoint),
+    setEndpointRole: useDocumentStore((s) => s.setEndpointRole),
+  };
   const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const verticalAlign = useUiStore((s) => s.verticalAlign);
+  const setVerticalAlign = useUiStore((s) => s.setVerticalAlign);
+  const groupElements = useUiStore((s) => s.groupElements);
+  const ungroupElements = useUiStore((s) => s.ungroupElements);
+  const toggleLocked = useUiStore((s) => s.toggleLocked);
 
   if (selection.length === 0) {
     return (
-      <p className="text-[12px]" style={{ color: "var(--text-muted)" }}>
+      <p style={{ color: "var(--text-muted)" }}>
         {strings.panels.noSelection}
       </p>
     );
@@ -74,14 +97,57 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
 
   if (selection.length > 1) {
     return (
-      <div className="text-[12px]">
-        <p style={{ color: "var(--text-muted)" }}>{selection.length} elements selected.</p>
-        <button
-          className="btn mt-2"
-          onClick={() => store.deleteElements(selection)}
-        >
-          Delete selection
-        </button>
+      <div className="insp-section">
+        <p style={{ color: "var(--text-muted)", marginBottom: 12 }}>
+          {selection.length} elements selected.
+        </p>
+
+        <div className="insp-field">
+          <span className="panel-heading">{strings.editor.alignLeft.split(" ")[0]}</span>
+          <div className="insp-row">
+            {(["left", "center", "right"] as const).map((mode) => (
+              <button key={mode} className="btn" onClick={() => alignElements(selection, mode)}>
+                {mode}
+              </button>
+            ))}
+          </div>
+          <div className="insp-row mt-2">
+            {(["top", "middle", "bottom"] as const).map((mode) => (
+              <button key={mode} className="btn" onClick={() => alignElements(selection, mode)}>
+                {mode}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {selection.length > 2 && (
+          <div className="insp-row mb-3">
+            <button className="btn" onClick={() => distributeElements(selection, "horizontal")}>
+              {strings.editor.distributeH.split(" ")[0]} H
+            </button>
+            <button className="btn" onClick={() => distributeElements(selection, "vertical")}>
+              {strings.editor.distributeV.split(" ")[0]} V
+            </button>
+          </div>
+        )}
+
+        <div className="insp-row mb-3">
+          <button className="btn" onClick={() => groupElements(selection)}>
+            {strings.editor.group}
+          </button>
+          <button className="btn" onClick={() => ungroupElements(selection)}>
+            {strings.editor.ungroup}
+          </button>
+        </div>
+
+        <div className="insp-row">
+          <button className="btn" onClick={() => toggleLocked(selection)}>
+            {strings.editor.lock}
+          </button>
+          <button className="btn" onClick={() => store.deleteElements(selection)}>
+            {strings.editor.delete}
+          </button>
+        </div>
       </div>
     );
   }
@@ -96,7 +162,7 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
 
   if (pkg) {
     return (
-      <div className="text-[12px]">
+      <div className="insp-section">
         <Field label="Name" value={pkg.name} mono onCommit={(name) => store.updatePackage(pkg.id, { name })} />
         <Field
           label="Namespace"
@@ -104,8 +170,8 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
           mono
           onCommit={(namespace) => store.updatePackage(pkg.id, { namespace })}
         />
-        <label className="block mb-1.5">
-          <span className="text-[10px] uppercase" style={{ color: "var(--text-muted)" }}>Kind</span>
+        <label className="insp-field">
+          <span className="panel-heading">Kind</span>
           <select
             className="field"
             value={pkg.kind}
@@ -117,8 +183,8 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
             <option value="interface">interface</option>
           </select>
         </label>
-        <label className="block mb-1.5">
-          <span className="text-[10px] uppercase" style={{ color: "var(--text-muted)" }}>Build type</span>
+        <label className="insp-field">
+          <span className="panel-heading">Build type</span>
           <select
             className="field"
             value={pkg.buildType}
@@ -132,17 +198,15 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
             <option value="ament_python">ament_python</option>
           </select>
         </label>
-        <label className="flex items-center gap-2 mb-2">
-          <input
-            type="checkbox"
-            checked={pkg.visual.showFrame}
-            onChange={(event) =>
-              store.updatePackage(pkg.id, {
-                visual: { ...pkg.visual, showFrame: event.target.checked },
-              })
-            }
+        
+        <label className="insp-field">
+          <span className="panel-heading">{strings.panels.note}</span>
+          <textarea
+            className="field"
+            placeholder={strings.panels.notePlaceholder}
+            value={pkg.description}
+            onChange={(event) => store.updatePackage(pkg.id, { description: event.target.value })}
           />
-          Show frame on canvas
         </label>
         <button className="btn" onClick={() => store.deleteElements([pkg.id])}>Delete package</button>
       </div>
@@ -155,19 +219,20 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
       ? (doc.packages.find((p) => p.id === node.packageId) ?? null)
       : null;
     return (
-      <div className="text-[12px]">
+      <div className="insp-section">
         <Field label="Executable" value={node.executable} mono onCommit={(executable) => store.updateNode(node.id, { executable })} />
         <Field label="Node name" value={node.nodeName} mono onCommit={(nodeName) => store.updateNode(node.id, { nodeName })} />
         <Field
-          label="Namespace override (blank = root, unset = inherit)"
+          label="Namespace"
+          title="Blank means root; leave unset to inherit from the package."
           value={node.namespaceOverride ?? ""}
           mono
           onCommit={(value) =>
             store.updateNode(node.id, { namespaceOverride: value === "" ? null : value })
           }
         />
-        <label className="block mb-1.5">
-          <span className="text-[10px] uppercase" style={{ color: "var(--text-muted)" }}>Package</span>
+        <label className="insp-field">
+          <span className="panel-heading">Package</span>
           <select
             className="field"
             value={node.packageId ?? ""}
@@ -185,8 +250,20 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
               ))}
           </select>
         </label>
-        <label className="block mb-2">
-          <span className="text-[10px] uppercase" style={{ color: "var(--text-muted)" }}>Language</span>
+        <label className="insp-field">
+          <span className="panel-heading">{strings.panels.note}</span>
+          <textarea
+            className="field"
+            placeholder={strings.panels.notePlaceholder}
+            value={node.description}
+            onChange={(event) => store.updateNode(node.id, { description: event.target.value })}
+          />
+        </label>
+
+        <details className="advanced">
+          <summary className="panel-heading">Advanced</summary>
+        <label className="insp-field">
+          <span className="panel-heading">Language</span>
           <select
             className="field"
             value={node.language}
@@ -201,16 +278,17 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
             <option value="both">both</option>
           </select>
         </label>
+        </details>
 
         {ROLE_ORDER.map((role) => (
           <div key={role} className="mb-2">
             <div className="flex items-center gap-2">
-              <span className="section-heading" style={{ color: roleColor(role) }}>
+              <span className="panel-heading" style={{ color: roleColor(role) }}>
                 {strings.roles[role]}
               </span>
               <select
                 className="field ml-auto"
-                style={{ width: 92 }}
+                style={{ width: 92, flex: "0 0 auto" }}
                 value={node.visual.sectionVisibility[role] ?? "auto"}
                 onChange={(event) =>
                   store.updateNode(node.id, {
@@ -230,7 +308,11 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
                   </option>
                 ))}
               </select>
-              <button className="btn py-0" onClick={() => store.addEndpoint(node.id, role)}>
+              <button
+                className="btn btn-auto"
+                aria-label={`Add ${strings.roles[role]}`}
+                onClick={() => store.addEndpoint(node.id, role)}
+              >
                 +
               </button>
             </div>
@@ -238,42 +320,47 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
             {endpoints
               .filter((e) => e.role === role)
               .map((endpoint) => (
-                <div key={endpoint.id} className="inset rounded p-1.5 mt-1">
+                <div key={endpoint.id} className="inset rounded p-2 mt-2" style={{ minWidth: 0 }}>
                   <input
-                    className="field mono mb-1"
+                    className="field mono mb-2"
                     value={endpoint.name}
                     onChange={(event) =>
                       store.updateEndpoint(endpoint.id, { name: event.target.value })
                     }
                   />
-                  <div className="flex gap-1 mb-1">
+                  <div className="insp-row mb-2">
                     <select
                       className="field"
-                      style={{ width: 92 }}
+                      style={{ flex: "0 0 92px" }}
                       value={endpoint.nameScope}
                       onChange={(event) =>
                         store.updateEndpoint(endpoint.id, {
-                          nameScope: event.target.value as "relative" | "absolute" | "private",
+                          nameScope: event.target.value as "relative" | "absolute",
                         })
                       }
                     >
                       <option value="relative">relative</option>
-                      <option value="private">private</option>
                       <option value="absolute">absolute</option>
                     </select>
                     <button
-                      className="btn mono flex-1 truncate text-left"
+                      className="btn mono text-left"
+                      style={{ justifyContent: "flex-start" }}
+                      title={endpoint.interface}
                       onClick={() => setPickerFor(endpoint.id)}
                     >
-                      {endpoint.interface}
+                      <span className="insp-value">{endpoint.interface}</span>
                     </button>
                   </div>
-                  <div className="mono text-[10px] mb-1" style={{ color: "var(--text-muted)" }}>
+                  <div
+                    className="mono insp-value mb-2"
+                    style={{ color: "var(--text-muted)" }}
+                    title={resolveEndpointName(endpoint, node, nodePkg)}
+                  >
                     {resolveEndpointName(endpoint, node, nodePkg)}
                   </div>
-                  <div className="flex gap-1">
+                  <div className="insp-row">
                     <button
-                      className="btn py-0 text-[10px]"
+                      className="btn"
                       title="Move to the opposite section"
                       onClick={() =>
                         store.setEndpointRole(endpoint.id, COMPATIBLE_ROLES[role as EndpointRole])
@@ -282,7 +369,7 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
                       → {strings.roles[COMPATIBLE_ROLES[role as EndpointRole]]}
                     </button>
                     <button
-                      className="btn py-0 text-[10px] ml-auto"
+                      className="btn"
                       onClick={() => store.deleteElements([endpoint.id])}
                     >
                       Delete
@@ -316,11 +403,11 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
 
   if (device) {
     return (
-      <div className="text-[12px]">
+      <div className="insp-section">
         <Field label="Name" value={device.name} onCommit={(name) => store.updateDevice(device.id, { name })} />
         <Field label="Category" value={device.category} onCommit={(category) => store.updateDevice(device.id, { category })} />
-        <label className="block mb-2">
-          <span className="text-[10px] uppercase" style={{ color: "var(--text-muted)" }}>Image</span>
+        <label className="insp-field">
+          <span className="panel-heading">Image</span>
           <input
             className="field"
             type="file"
@@ -340,7 +427,7 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
 
   if (file) {
     return (
-      <div className="text-[12px]">
+      <div className="insp-section">
         <Field label="Name" value={file.name} mono onCommit={(name) => store.updateFile(file.id, { name })} />
         <Field label="Type" value={file.fileType} onCommit={(fileType) => store.updateFile(file.id, { fileType })} />
         <button className="btn" onClick={() => store.deleteElements([file.id])}>Delete file</button>
@@ -349,12 +436,21 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
   }
 
   if (annotation) {
+    // Read through the store, not the render closure: three quick toggles would
+    // otherwise each spread the same stale visual and undo one another.
+    const patchVisual = (patch: Partial<Annotation["visual"]>) => {
+      const live = useDocumentStore
+        .getState()
+        .doc.annotations.find((a) => a.id === annotation.id);
+      if (!live) return;
+      store.updateAnnotation(annotation.id, { visual: { ...live.visual, ...patch } });
+    };
     return (
-      <div className="text-[12px]">
+      <div className="insp-section">
         <Field label="Text" value={annotation.text} onCommit={(text) => store.updateAnnotation(annotation.id, { text })} />
         {annotation.kind === "image" && (
-          <label className="block mb-2">
-            <span className="text-[10px] uppercase" style={{ color: "var(--text-muted)" }}>Image</span>
+          <label className="insp-field">
+            <span className="panel-heading">Image</span>
             <input
               className="field"
               type="file"
@@ -368,17 +464,95 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
             />
           </label>
         )}
+        {annotation.kind === "text" && (
+          <div className="insp-field">
+            <span className="panel-heading">Style</span>
+            <div className="flex gap-2 mt-1 flex-wrap" style={{ minWidth: 0 }}>
+              <button
+                className="btn btn-sm btn-auto"
+                aria-pressed={annotation.visual.fontWeight >= 700}
+                style={{
+                  fontWeight: 700,
+                  background:
+                    annotation.visual.fontWeight >= 700 ? "var(--surface-2)" : undefined,
+                }}
+                onClick={() =>
+                  patchVisual({ fontWeight: annotation.visual.fontWeight >= 700 ? 400 : 700 })
+                }
+              >
+                B
+              </button>
+              <button
+                className="btn btn-sm btn-auto"
+                aria-pressed={annotation.visual.fontStyle === "italic"}
+                style={{ fontStyle: "italic" }}
+                onClick={() =>
+                  patchVisual({ fontStyle:
+                        annotation.visual.fontStyle === "italic" ? "normal" : "italic" })
+                }
+              >
+                I
+              </button>
+              <button
+                className="btn btn-sm btn-auto"
+                aria-pressed={annotation.visual.textDecoration === "underline"}
+                style={{ textDecoration: "underline" }}
+                onClick={() =>
+                  patchVisual({ textDecoration:
+                        annotation.visual.textDecoration === "underline"
+                          ? "none"
+                          : "underline" })
+                }
+              >
+                U
+              </button>
+              <input
+                className="field"
+                style={{ width: 64 }}
+                type="number"
+                min={8}
+                max={96}
+                aria-label="Font size"
+                value={annotation.visual.fontSize}
+                onChange={(event) =>
+                  patchVisual({ fontSize: Number(event.target.value) })
+                }
+              />
+              <ColorPicker
+                value={annotation.visual.color}
+                label="Text colour"
+                onChange={(color) => patchVisual({ color })}
+              />
+              <Segmented<"left" | "center" | "right">
+                value={annotation.visual.align}
+                onChange={(align) => patchVisual({ align })}
+                options={[
+                  { value: "left", label: "Left" },
+                  { value: "center", label: "Centre" },
+                  { value: "right", label: "Right" },
+                ]}
+              />
+              <Segmented<"top" | "middle" | "bottom">
+                value={verticalAlign[annotation.id] ?? "middle"}
+                onChange={(value) => setVerticalAlign(annotation.id, value)}
+                options={[
+                  { value: "top", label: "Top" },
+                  { value: "middle", label: "Middle" },
+                  { value: "bottom", label: "Bottom" },
+                ]}
+              />
+            </div>
+          </div>
+        )}
         {annotation.kind !== "image" && (
-          <label className="block mb-1.5">
-            <span className="text-[10px] uppercase" style={{ color: "var(--text-muted)" }}>Rotation</span>
+          <label className="insp-field">
+            <span className="panel-heading">Rotation</span>
             <input
               className="field"
               type="number"
               value={annotation.visual.rotation}
               onChange={(event) =>
-                store.updateAnnotation(annotation.id, {
-                  visual: { ...annotation.visual, rotation: Number(event.target.value) },
-                })
+                patchVisual({ rotation: Number(event.target.value) })
               }
             />
           </label>
@@ -390,7 +564,7 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
 
   if (connection) {
     return (
-      <div className="text-[12px]">
+      <div className="insp-section">
         <Field
           label="Label"
           value={connection.label ?? ""}
@@ -413,19 +587,19 @@ function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape
   const visual = doc.edgeOverrides[edgeKey];
   if (!edgeKey.includes("->")) {
     return (
-      <p className="text-[12px]" style={{ color: "var(--text-muted)" }}>
+      <p style={{ color: "var(--text-muted)" }}>
         {strings.panels.noSelection}
       </p>
     );
   }
 
   return (
-    <div className="text-[12px]">
-      <div className="mono text-[10px] mb-2" style={{ color: "var(--text-muted)" }}>
+    <div className="insp-section">
+      <div className="mono insp-value mb-2" style={{ color: "var(--text-muted)" }}>
         {edgeKey}
       </div>
-      <label className="block mb-1.5">
-        <span className="text-[10px] uppercase" style={{ color: "var(--text-muted)" }}>Shape</span>
+      <label className="insp-field">
+        <span className="panel-heading">Shape</span>
         <select
           className="field"
           value={visual?.shape ?? doc.settings.defaultEdgeShape}
@@ -438,7 +612,7 @@ function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape
           ))}
         </select>
       </label>
-      <label className="flex items-center gap-2 mb-1.5">
+      <label className="flex items-center gap-2 mb-3">
         <input
           type="checkbox"
           checked={visual?.dashed ?? false}
@@ -446,7 +620,7 @@ function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape
         />
         Dashed
       </label>
-      <label className="flex items-center gap-2 mb-1.5">
+      <label className="flex items-center gap-2 mb-3">
         <input
           type="checkbox"
           checked={visual?.hidden ?? false}

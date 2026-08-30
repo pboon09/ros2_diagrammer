@@ -1,9 +1,12 @@
 import { useMemo, useState } from "react";
-import { Eye, EyeOff, ChevronRight, ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, FolderPlus, Plus, Trash2 } from "lucide-react";
 import { strings } from "../i18n/strings.js";
 import { resolveEndpointName } from "../model/resolve.js";
 import type { Endpoint, EndpointRole } from "../model/types.js";
 import { useDocumentStore } from "../store/documentStore.js";
+import { InlineEdit } from "../flow/InlineEdit.tsx";
+import { useUiStore } from "../ui/uiStore.js";
+import { Button, Tooltip } from "../ui/primitives.tsx";
 import { ROLE_ORDER, roleColor } from "../flow/roles.js";
 
 export interface ExplorerProps {
@@ -22,6 +25,11 @@ export function Explorer({
   const doc = useDocumentStore((s) => s.doc);
   const setSelection = useDocumentStore((s) => s.setSelection);
   const updateNode = useDocumentStore((s) => s.updateNode);
+  const updatePackage = useDocumentStore((s) => s.updatePackage);
+  const addPackage = useDocumentStore((s) => s.addPackage);
+  const addNode = useDocumentStore((s) => s.addNode);
+  const deleteElements = useDocumentStore((s) => s.deleteElements);
+  const selection = useDocumentStore((s) => s.selection);
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -61,6 +69,35 @@ export function Explorer({
 
   return (
     <div className="flex flex-col h-full">
+      <div className="flex items-center gap-1 mb-2">
+        <span className="panel-heading" style={{ marginRight: "auto" }}>
+          {strings.panels.explorer}
+        </span>
+        <Tooltip label={strings.panels.addPackage} side="bottom">
+          <Button
+            variant="icon"
+            aria-label={strings.panels.addPackage}
+            onClick={() => {
+              const id = addPackage();
+              useUiStore.getState().requestRename(id);
+            }}
+          >
+            <FolderPlus size={16} />
+          </Button>
+        </Tooltip>
+        <Tooltip label={strings.panels.addNode} side="bottom">
+          <Button
+            variant="icon"
+            aria-label={strings.panels.addNode}
+            onClick={() => {
+              const id = addNode();
+              useUiStore.getState().requestRename(id);
+            }}
+          >
+            <Plus size={16} />
+          </Button>
+        </Tooltip>
+      </div>
       <input
         className="field mb-2"
         placeholder={strings.panels.search}
@@ -73,40 +110,81 @@ export function Explorer({
         </button>
       )}
 
-      <ul className="overflow-auto text-[12px]" role="tree">
+      <ul className="tree overflow-auto" role="tree">
         {groups.map((group) => {
           const key = group.id ?? "__ungrouped";
           const members = doc.nodes.filter((n) => n.packageId === group.id);
           const isCollapsed = collapsed.has(key);
           return (
             <li key={key} role="treeitem" aria-expanded={!isCollapsed}>
-              <div className="flex items-center gap-1 py-0.5">
+              <div
+                className={`tree-row${group.id && selection.includes(group.id) ? " is-selected" : ""}`}
+                style={{ "--depth": 0 } as React.CSSProperties}
+              >
                 <button
-                  className="nodrag"
+                  className="tree-chevron nodrag"
                   aria-label={isCollapsed ? "Expand" : "Collapse"}
                   onClick={() => toggleCollapse(key)}
                 >
                   {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
                 </button>
-                <span
-                  className="mono cursor-pointer"
-                  onClick={() => group.id && setSelection([group.id])}
-                >
-                  {group.label}
-                </span>
+                {group.id ? (
+                  <InlineEdit
+                    className="tree-name"
+                    elementId={group.id}
+                    value={group.label}
+                    onCommit={(name) => updatePackage(group.id!, { name })}
+                  />
+                ) : (
+                  <span className="tree-name" style={{ color: "var(--text-muted)" }}>
+                    {group.label}
+                  </span>
+                )}
+                <span className="tree-count">{members.length}</span>
+                {!group.id && <span className="tree-actions" />}
                 {group.id && (
+                  <span className="tree-actions">
+                    <button
+                      className="tree-eye"
+                      aria-label={strings.panels.addNodeHere}
+                      title={strings.panels.addNodeHere}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        // Created inside this package and straight into rename.
+                        const id = addNode({ packageId: group.id });
+                        useUiStore.getState().requestRename(id);
+                      }}
+                    >
+                      <Plus size={13} />
+                    </button>
+                    <button
+                      className="tree-eye"
+                      aria-label={strings.panels.deletePackage}
+                      title={strings.panels.deletePackage}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        deleteElements([group.id!]);
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </span>
+                )}
+                {group.id ? (
                   <button
-                    className="ml-auto"
+                    className="tree-eye"
                     aria-label="Toggle visibility"
                     onClick={() => onToggleHidden(group.id!)}
                   >
                     {hiddenIds.has(group.id) ? <EyeOff size={13} /> : <Eye size={13} />}
                   </button>
+                ) : (
+                  <span className="tree-eye" />
                 )}
               </div>
 
               {!isCollapsed && (
-                <ul className="pl-4">
+                <ul>
                   {members.map((node) => {
                     const nodeCollapsed = collapsed.has(node.id);
                     const nodeEndpoints = doc.endpoints.filter(
@@ -115,10 +193,22 @@ export function Explorer({
                     if (query.trim() && nodeEndpoints.length === 0) return null;
                     return (
                       <li key={node.id} role="treeitem" aria-expanded={!nodeCollapsed}>
-                        <div className="flex items-center gap-1 py-0.5">
+                        <div
+                          className={`tree-row${selection.includes(node.id) ? " is-selected" : ""}`}
+                          style={{ "--depth": 1 } as React.CSSProperties}
+                          draggable
+                          onDragStart={(event) =>
+                            event.dataTransfer.setData("text/node-id", node.id)
+                          }
+                          onClick={() => setSelection([node.id])}
+                        >
                           <button
+                            className="tree-chevron"
                             aria-label={nodeCollapsed ? "Expand" : "Collapse"}
-                            onClick={() => toggleCollapse(node.id)}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              toggleCollapse(node.id);
+                            }}
                           >
                             {nodeCollapsed ? (
                               <ChevronRight size={13} />
@@ -126,20 +216,33 @@ export function Explorer({
                               <ChevronDown size={13} />
                             )}
                           </button>
-                          <span
-                            className="mono cursor-pointer"
-                            draggable
-                            onDragStart={(event) =>
-                              event.dataTransfer.setData("text/node-id", node.id)
-                            }
-                            onClick={() => setSelection([node.id])}
-                          >
-                            {node.nodeName}
+                          <InlineEdit
+                            className="tree-name"
+                            elementId={node.id}
+                            value={node.nodeName}
+                            onCommit={(nodeName) => updateNode(node.id, { nodeName })}
+                          />
+                          <span className="tree-count">{nodeEndpoints.length}</span>
+                          <span className="tree-actions">
+                            <button
+                              className="tree-eye"
+                              aria-label={strings.panels.deleteNode}
+                              title={strings.panels.deleteNode}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                deleteElements([node.id]);
+                              }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
                           </span>
                           <button
-                            className="ml-auto"
+                            className="tree-eye"
                             aria-label="Toggle visibility"
-                            onClick={() => onToggleHidden(node.id)}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onToggleHidden(node.id);
+                            }}
                           >
                             {hiddenIds.has(node.id) ? (
                               <EyeOff size={13} />
@@ -150,17 +253,21 @@ export function Explorer({
                         </div>
 
                         {!nodeCollapsed && (
-                          <ul className="pl-4">
+                          <ul>
                             {ROLE_ORDER.map((role: EndpointRole) => {
                               const rows = nodeEndpoints.filter((e) => e.role === role);
                               if (rows.length === 0) return null;
                               return (
                                 <li key={role}>
                                   <div
-                                    className="section-heading"
-                                    style={{ color: roleColor(role) }}
+                                    className="tree-row tree-role"
+                                    style={{ "--depth": 2, color: roleColor(role) } as React.CSSProperties}
                                   >
-                                    {strings.roles[role]}
+                                    <span className="tree-chevron" />
+                                    <span className="tree-name">{strings.roles[role]}</span>
+                                    <span className="tree-count">{rows.length}</span>
+                                    <span className="tree-actions" />
+                                    <span className="tree-eye" />
                                   </div>
                                   <ul>
                                     {rows.map((endpoint) => {
@@ -172,17 +279,27 @@ export function Explorer({
                                           : null,
                                       );
                                       return (
-                                        <li
-                                          key={endpoint.id}
-                                          className="flex items-center gap-1"
-                                        >
-                                          <span className="mono truncate">{resolved}</span>
-                                          <button
-                                            className="btn ml-auto py-0 text-[10px]"
-                                            onClick={() => onIsolate(resolved)}
+                                        <li key={endpoint.id}>
+                                          <div
+                                            className="tree-row"
+                                            style={{ "--depth": 3 } as React.CSSProperties}
                                           >
-                                            {strings.panels.isolate}
-                                          </button>
+                                            <span className="tree-chevron" />
+                                            <span
+                                              className="tree-leaf truncate"
+                                              title={`${resolved} : ${endpoint.interface}`}
+                                            >
+                                              {resolved}
+                                            </span>
+                                            <button
+                                              className="tree-count tree-action"
+                                              onClick={() => onIsolate(resolved)}
+                                            >
+                                              {strings.panels.isolate}
+                                            </button>
+                                            <span className="tree-actions" />
+                                            <span className="tree-eye" />
+                                          </div>
                                         </li>
                                       );
                                     })}
@@ -198,7 +315,7 @@ export function Explorer({
 
                   {group.id && (
                     <li
-                      className="text-[11px] py-1 px-1 rounded"
+                      className="text-[13px] py-1 px-1 rounded"
                       style={{ color: "var(--text-muted)", border: "1px dashed var(--border)" }}
                       onDragOver={(event) => event.preventDefault()}
                       onDrop={(event) => {

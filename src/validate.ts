@@ -11,6 +11,8 @@ export interface Problem {
   rule: "V01" | "V07" | "V08" | "V09" | "V12" | "V16" | "V17";
   severity: Severity;
   message: string;
+  /** Shown under the sentence when the fix is not obvious from it. */
+  hint?: string;
   elementId: string;
 }
 
@@ -55,7 +57,11 @@ export function validate(
       id: `V01:${edge.key}`,
       rule: "V01",
       severity: "error",
-      message: `${edge.resolvedName}: ${edge.sourceInterface} does not match ${edge.targetInterface}`,
+      message: `${edge.resolvedName} has two different types. ${
+        nodesById.get(edge.sourceNodeId)?.nodeName ?? "A node"
+      } publishes ${edge.sourceInterface} but ${
+        nodesById.get(edge.targetNodeId)?.nodeName ?? "another node"
+      } subscribes with ${edge.targetInterface}. Change one so both agree.`,
       elementId: edge.sourceNodeId,
     });
   }
@@ -67,7 +73,8 @@ export function validate(
         id: `V07:${pkg.id}`,
         rule: "V07",
         severity: "error",
-        message: `Package "${pkg.name}" has an invalid namespace "${pkg.namespace}"`,
+        message: `The package ${pkg.name} has an invalid namespace, "${pkg.namespace}".`,
+        hint: 'A namespace starts with "/" and uses letters, digits and underscores.',
         elementId: pkg.id,
       });
     }
@@ -78,7 +85,8 @@ export function validate(
         id: `V07:${node.id}`,
         rule: "V07",
         severity: "error",
-        message: `Node name "${node.nodeName}" is not a valid ROS name`,
+        message: `The node name "${node.nodeName}" is not a valid ROS name.`,
+        hint: "Use letters, digits and underscores, starting with a letter or underscore.",
         elementId: node.id,
       });
     }
@@ -87,7 +95,8 @@ export function validate(
         id: `V07:ns:${node.id}`,
         rule: "V07",
         severity: "error",
-        message: `Node "${node.nodeName}" has an invalid namespace override`,
+        message: `${node.nodeName} has an invalid namespace override.`,
+        hint: 'Clear it to inherit from the package, or write a path such as "/robot".',
         elementId: node.id,
       });
     }
@@ -98,7 +107,10 @@ export function validate(
         id: `V07:${endpoint.id}`,
         rule: "V07",
         severity: "error",
-        message: `"${endpoint.name}" is not a valid ROS name`,
+        message: `The topic name "${endpoint.name}" on ${
+          nodesById.get(endpoint.nodeId)?.nodeName ?? "a node"
+        } is not a valid ROS name.`,
+        hint: "Use letters, digits and underscores; separate levels with /.",
         elementId: endpoint.nodeId,
       });
     }
@@ -120,7 +132,12 @@ export function validate(
           id: `V08:${endpoint.id}`,
           rule: "V08",
           severity: "warning",
-          message: `${endpoint.interface} is not in the interface registry`,
+          message: `${endpoint.interface} is not in the ${
+            database.distro
+          } interface database, so ${
+            nodesById.get(endpoint.nodeId)?.nodeName ?? "this node"
+          } may not build.`,
+          hint: "Pick a bundled type, or import your workspace types from the Interfaces panel.",
           elementId: endpoint.nodeId,
         });
       }
@@ -133,7 +150,10 @@ export function validate(
         id: `V17:${entryKey(entry)}`,
         rule: "V17",
         severity: "info",
-        message: `Local ${entryKey(entry)} differs from the bundled ${database.distro} copy`,
+        message: `Your workspace copy of ${entryKey(entry)} differs from the bundled ${
+          database.distro
+        } one.`,
+        hint: "The diagram uses your copy. Check the field list if a teammate sees different types.",
         elementId: "",
       });
     }
@@ -151,7 +171,8 @@ export function validate(
         id: `V09:${endpoint.id}`,
         rule: "V09",
         severity: "warning",
-        message: `${node.nodeName} declares "${endpoint.name}" twice in the same section`,
+        message: `${node.nodeName} declares "${endpoint.name}" twice in the same section.`,
+        hint: "Rename one of them, or delete the duplicate.",
         elementId: node.id,
       });
     }
@@ -165,7 +186,11 @@ export function validate(
       id: `V12:${node.id}`,
       rule: "V12",
       severity: "warning",
-      message: `${resolveNodeName(node, null)} is not assigned to a package`,
+      message: `${resolveNodeName(
+        node,
+        null,
+      )} is not assigned to a package.`,
+      hint: "Set a package in the inspector so its namespace applies to the topics.",
       elementId: node.id,
     });
   }
@@ -180,7 +205,8 @@ export function validate(
         id: `V16:${node.id}`,
         rule: "V16",
         severity: "info",
-        message: `${node.nodeName} sits outside the ${pkg.name} frame`,
+        message: `${node.nodeName} is placed far from the other ${pkg.name} nodes.`,
+        hint: "Move it next to its package members so the diagram reads as one group.",
         elementId: node.id,
       });
     }

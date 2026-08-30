@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { strings } from "../i18n/strings.js";
 import type { EndpointRole } from "../model/types.js";
 import {
@@ -6,7 +6,6 @@ import {
   searchInterfaces,
   typeString,
   type InterfaceDatabase,
-  type InterfaceEntry,
 } from "../ui/interfaceRegistry.js";
 
 export interface InterfacePickerProps {
@@ -18,7 +17,11 @@ export interface InterfacePickerProps {
   onClose: () => void;
 }
 
-/** Combobox filtered by the section it was opened from: a publisher only sees msg. */
+/**
+ * One field, matches only, nothing before the user types. It lives inside the
+ * 280px inspector, so the list is width-bounded and flips above the field when
+ * it would otherwise run past the bottom of the window.
+ */
 export function InterfacePicker({
   database,
   role,
@@ -30,38 +33,43 @@ export function InterfacePicker({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const [flip, setFlip] = useState(false);
   const kind = KIND_FOR_ROLE[role];
 
   useEffect(() => inputRef.current?.focus(), []);
 
   const results = useMemo(
     () =>
-      database ? searchInterfaces(database, query, kind, enabledPackages) : [],
+      database && query.trim()
+        ? searchInterfaces(database, query, kind, enabledPackages, 20)
+        : [],
     [database, query, kind, enabledPackages],
   );
 
-  const grouped = useMemo(() => {
-    const map = new Map<string, InterfaceEntry[]>();
-    for (const entry of results) {
-      const bucket = map.get(entry.package);
-      if (bucket) bucket.push(entry);
-      else map.set(entry.package, [entry]);
-    }
-    return [...map.entries()];
-  }, [results]);
+  useLayoutEffect(() => {
+    const box = wrapper.current?.getBoundingClientRect();
+    if (!box) return;
+    setFlip(box.bottom + 240 > window.innerHeight);
+  }, [results.length]);
 
-  const flat = grouped.flatMap(([, entries]) => entries);
-  const selected = flat[Math.min(active, Math.max(0, flat.length - 1))];
+  useEffect(() => {
+    const onDown = (event: MouseEvent) => {
+      if (!wrapper.current?.contains(event.target as Node)) onClose();
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [onClose]);
 
   return (
-    <div className="panel border rounded-[10px] p-2 w-[520px]" role="dialog" aria-label="Choose an interface">
+    <div ref={wrapper} style={{ position: "relative", minWidth: 0 }}>
       <input
         ref={inputRef}
         className="field mono"
         role="combobox"
-        aria-expanded="true"
+        aria-expanded={results.length > 0}
         aria-controls="interface-listbox"
-        placeholder={`Search ${kind} types`}
+        placeholder={strings.panels.searchTypes}
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
@@ -70,99 +78,65 @@ export function InterfacePicker({
         onKeyDown={(event) => {
           if (event.key === "ArrowDown") {
             event.preventDefault();
-            setActive((i) => Math.min(i + 1, flat.length - 1));
+            setActive((i) => Math.min(i + 1, results.length - 1));
           } else if (event.key === "ArrowUp") {
             event.preventDefault();
             setActive((i) => Math.max(i - 1, 0));
-          } else if (event.key === "Enter" && selected) {
+          } else if (event.key === "Enter" && results[active]) {
             event.preventDefault();
-            onPick(typeString(selected));
+            onPick(typeString(results[active]!));
           } else if (event.key === "Escape") {
             onClose();
           }
         }}
       />
 
-      <div className="flex gap-2 mt-2" style={{ height: 280 }}>
+      {results.length > 0 && (
         <ul
           id="interface-listbox"
           role="listbox"
-          className="overflow-auto flex-1 text-[12px]"
+          className="menu"
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            minWidth: 0,
+            width: "auto",
+            maxHeight: 220,
+            overflowY: "auto",
+            overflowX: "hidden",
+            ...(flip ? { bottom: 36 } : { top: 36 }),
+          }}
         >
-          {grouped.map(([packageName, entries]) => (
-            <li key={packageName}>
-              <div
-                className="mono text-[10px] uppercase tracking-wide px-1 py-1 sticky top-0"
-                style={{ background: "var(--surface)", color: "var(--text-muted)" }}
-              >
-                {packageName}
-              </div>
-              <ul>
-                {entries.map((entry) => {
-                  const index = flat.indexOf(entry);
-                  const isActive = index === active;
-                  const full = typeString(entry);
-                  return (
-                    <li key={full}>
-                      <button
-                        role="option"
-                        aria-selected={isActive}
-                        className="mono w-full text-left px-2 py-0.5 rounded"
-                        style={{
-                          background: isActive ? "var(--surface-2)" : "transparent",
-                          color: full === value ? "var(--accent)" : "var(--text)",
-                        }}
-                        onMouseEnter={() => setActive(index)}
-                        onClick={() => onPick(full)}
-                      >
-                        {entry.name}
-                        {entry.local && (
-                          <span
-                            className="ml-2 text-[9px] uppercase px-1 rounded"
-                            style={{ background: "var(--accent)", color: "#fff" }}
-                          >
-                            {strings.panels.localBadge}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </li>
-          ))}
-          {flat.length === 0 && (
-            <li className="text-[12px] p-2" style={{ color: "var(--text-muted)" }}>
-              No {kind} type matches.
-            </li>
-          )}
+          {results.map((entry, index) => {
+            const full = typeString(entry);
+            return (
+              <li key={full}>
+                <button
+                  role="option"
+                  aria-selected={index === active}
+                  className="menu-item mono"
+                  title={full}
+                  style={{
+                    background: index === active ? "var(--surface-2)" : "transparent",
+                    color: full === value ? "var(--accent)" : "var(--text)",
+                  }}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => onPick(full)}
+                >
+                  <span className="insp-value">{entry.name}</span>
+                  <span
+                    className="insp-value"
+                    style={{ marginLeft: "auto", color: "var(--text-muted)", fontSize: 12 }}
+                  >
+                    {entry.package}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
-
-        <pre
-          className="mono inset overflow-auto flex-1 text-[11px] p-2 rounded"
-          style={{ whiteSpace: "pre-wrap" }}
-        >
-          {selected ? selected.definition : ""}
-        </pre>
-      </div>
-
-      <div className="flex justify-between items-center mt-2">
-        <span className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>
-          {selected ? typeString(selected) : ""}
-        </span>
-        <div className="flex gap-2">
-          <button className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            className="btn btn-primary"
-            disabled={!selected}
-            onClick={() => selected && onPick(typeString(selected))}
-          >
-            Use type
-          </button>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

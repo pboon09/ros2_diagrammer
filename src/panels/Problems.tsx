@@ -27,12 +27,12 @@ export function Problems({ problems }: { problems: Problem[] }) {
   const rules = ["V01", "V07", "V08", "V09", "V12", "V16", "V17"] as const;
 
   return (
-    <div className="flex flex-col h-full text-[12px]">
+    <div className="flex flex-col h-full text-[13px]">
       <div className="flex flex-wrap gap-1 mb-2">
         {rules.map((rule) => (
           <button
             key={rule}
-            className="btn py-0 text-[10px]"
+            className="btn py-0 text-[13px]"
             style={{ opacity: enabled[rule] === false ? 0.45 : 1 }}
             onClick={() =>
               updateSettings({
@@ -46,15 +46,27 @@ export function Problems({ problems }: { problems: Problem[] }) {
       </div>
       <ul className="overflow-auto">
         {problems.map((problem) => (
-          <li key={problem.id} className="py-1 border-b" style={{ borderColor: "var(--border)" }}>
+          <li
+            key={problem.id}
+            className="py-1.5 border-b"
+            style={{ borderColor: "var(--border)" }}
+          >
             <button
               className="text-left w-full"
               onClick={() => problem.elementId && setSelection([problem.elementId])}
             >
-              <span className="mono" style={{ color: severityColor[problem.severity] }}>
+              <span
+                className="badge mono"
+                style={{ background: severityColor[problem.severity] }}
+              >
                 {problem.rule}
               </span>{" "}
               {problem.message}
+              {problem.hint && (
+                <div style={{ color: "var(--text-muted)", marginTop: 2 }}>
+                  {problem.hint}
+                </div>
+              )}
             </button>
           </li>
         ))}
