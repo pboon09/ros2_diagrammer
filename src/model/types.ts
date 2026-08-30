@@ -126,6 +126,9 @@ export interface Annotation {
     size: Size;
     fontSize: number;
     fontWeight: number;
+    /** Optional so documents written before styling existed still validate. */
+    fontStyle?: "normal" | "italic";
+    textDecoration?: "none" | "underline";
     color: string;
     align: "left" | "center" | "right";
     fill: string;

@@ -179,6 +179,8 @@ export const diagramDocumentSchema = z.object({
         size,
         fontSize: z.number(),
         fontWeight: z.number(),
+        fontStyle: z.enum(["normal", "italic"]).optional(),
+        textDecoration: z.enum(["none", "underline"]).optional(),
         color: z.string(),
         align: z.enum(["left", "center", "right"]),
         fill: z.string(),
