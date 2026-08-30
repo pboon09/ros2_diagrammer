@@ -114,6 +114,12 @@ interface UiStore {
   shapeStyle: Record<string, ShapeStyle>;
   groups: Record<string, string[]>;
   locked: string[];
+  /**
+   * Purely visual: what the canvas is currently lighting up. Never touches the
+   * document, so it creates no undo entry and is never exported.
+   */
+  focus: { kind: "node"; id: string } | { kind: "endpoint"; id: string } | null;
+  highlightEnabled: boolean;
 
   arm: (tool: Tool | null, sticky?: boolean) => void;
   disarm: () => void;
@@ -138,6 +144,8 @@ interface UiStore {
   groupElements: (ids: string[]) => void;
   ungroupElements: (ids: string[]) => void;
   membersOf: (id: string) => string[];
+  setFocus: (focus: { kind: "node"; id: string } | { kind: "endpoint"; id: string } | null) => void;
+  toggleHighlight: () => void;
   toggleLocked: (ids: string[]) => void;
   isLocked: (id: string) => boolean;
 }
@@ -162,6 +170,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
   shapeStyle: {},
   groups: {},
   locked: [],
+  focus: null,
+  highlightEnabled: localStorage.getItem("ros2diagrammer.highlight") !== "off",
 
   arm: (tool, sticky = false) => set({ armedTool: tool, stickyTool: sticky }),
   disarm: () => set({ armedTool: null, stickyTool: false }),
@@ -245,6 +255,13 @@ export const useUiStore = create<UiStore>((set, get) => ({
     }
     return [id];
   },
+  setFocus: (focus) => set({ focus }),
+  toggleHighlight: () =>
+    set((s) => {
+      const next = !s.highlightEnabled;
+      localStorage.setItem("ros2diagrammer.highlight", next ? "on" : "off");
+      return { highlightEnabled: next, focus: next ? s.focus : null };
+    }),
   toggleLocked: (ids) =>
     set((s) => {
       // A group locks and unlocks as one: a member cannot escape on its own.

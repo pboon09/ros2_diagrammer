@@ -3,13 +3,14 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowLeftRight, ChevronDown, ChevronRight, Mail, Workflow, X } from "lucide-react";
 import { strings } from "../i18n/strings.js";
 import { useDocumentStore } from "../store/documentStore.js";
+import type { ImportSummary } from "./interfaceRegistry.js";
 import {
-  importLocalDatabase,
   typeString,
   type InterfaceDatabase,
   type InterfaceEntry,
 } from "./interfaceRegistry.js";
 import { IdlView } from "./IdlView.tsx";
+import { ImportInterfacesDialog } from "./ImportInterfacesDialog.tsx";
 import { Button, Segmented } from "./primitives.tsx";
 import { useUiStore } from "./uiStore.js";
 
@@ -37,9 +38,10 @@ export function InterfacesPanel({
   onImported,
 }: {
   database: InterfaceDatabase | null;
-  onImported: (summary: { imported: number; shadowing: number; diverging: number }) => void;
+  onImported: (summary: ImportSummary) => void;
 }) {
   const [kind, setKind] = useState<Kind>("msg");
+  const [importOpen, setImportOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
@@ -149,19 +151,15 @@ export function InterfacesPanel({
 
   return (
     <div className="flex flex-col h-full" style={{ fontSize: 13 }}>
-      <label className="btn cursor-pointer mb-2">
+      <button className="btn mb-2" onClick={() => setImportOpen(true)}>
         {strings.panels.importDatabase}
-        <input
-          type="file"
-          accept=".json"
-          className="hidden"
-          onChange={async (event) => {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            onImported(await importLocalDatabase(await file.text()));
-          }}
+      </button>
+      {importOpen && (
+        <ImportInterfacesDialog
+          onClose={() => setImportOpen(false)}
+          onDone={(summary) => onImported(summary)}
         />
-      </label>
+      )}
 
       <div className="mb-2">
         <Segmented<Kind>

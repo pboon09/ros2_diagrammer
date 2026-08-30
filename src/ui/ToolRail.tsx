@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
-import { Box, Cpu, FileText, Image, MoreHorizontal, MousePointer2, Square, Type } from "lucide-react";
+import {
+  Box,
+  Cpu,
+  FileText,
+  Image,
+  MoreHorizontal,
+  MousePointer2,
+  Square,
+  Type,
+} from "lucide-react";
 import type { ComponentType } from "react";
 import { strings } from "../i18n/strings.js";
 import { Button, Tooltip } from "./primitives.tsx";

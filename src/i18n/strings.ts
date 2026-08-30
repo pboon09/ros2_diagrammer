@@ -76,6 +76,9 @@ export const strings = {
     exportJson: "Export JSON",
     exportImage: "Export image",
     exportMarkdown: "Export MD",
+    nothingToExport: "There is nothing to export yet — add something to the canvas first.",
+    nothingVisible: "Everything is hidden, so an export would be blank. Show something first.",
+    nothingVisibleSelected: "Everything selected is hidden, so there is nothing to export.",
     copyFailed: "The clipboard refused the copy.",
     importDiagram: "Import diagram",
     closeDrawer: "Close panel",
@@ -85,6 +88,7 @@ export const strings = {
     zoomOut: "Zoom out",
     fitView: "Fit view",
     minimap: "Minimap",
+    highlight: "Highlight related nodes",
     selected: (count: number) => `${count} selected`,
     addPrefix: "Add",
     paste: "Paste",
@@ -151,6 +155,9 @@ export const strings = {
     addNode: "New node",
     addNodeHere: "Add a node to this package",
     deletePackage: "Delete package",
+    deleteGroup: "Delete this group and everything in it",
+    confirmDeleteGroup: (count: number) =>
+      `Delete this group and the ${count} items in it? This cannot be undone from here.`,
     deleteNode: "Delete node",
     appearance: "Appearance",
     strokeWidth: "Stroke width",
@@ -229,14 +236,41 @@ export const strings = {
     confirm: "Merge",
     cancel: "Cancel",
   },
+  importDialog: {
+    title: "Interface types",
+    tabFolder: "From a package folder",
+    tabImport: "From a JSON file",
+    folderExplain:
+      "Drop a ROS2 package folder, or a workspace src/ folder holding several. Every package.xml found names a package, and the msg, srv and action files beneath it come with it.",
+    dropFolder: "Drop a folder here, or click to choose one",
+    found: (packages: number) => `Found ${packages} packages. Check them, then import.`,
+    noPackages: "No package.xml in there, so nothing to import. Pick the folder holding it.",
+    confirmImport: "Import these",
+    tabCreate: "Create one here",
+    explain:
+      "This accepts the JSON written by tools/export-my-interfaces.py. Run it inside a sourced ROS2 workspace, then bring the file here.",
+    copy: "Copy",
+    copied: "Copied",
+    drop: "Drop the JSON here, or click to choose a file",
+    report: (packages: number, msg: number, srv: number, action: number) =>
+      `Imported ${packages} packages: ${msg} msg, ${srv} srv, ${action} action.`,
+    shadowed: (count: number, packages: string) =>
+      `${count} types shadow a bundled one, in ${packages}.`,
+    createExplain:
+      "No workspace to export from? Define one type by hand. Paste the IDL body as you would write it in the .msg file.",
+    package: "Package",
+    kind: "Kind",
+    name: "Type name",
+    body: "IDL body",
+    create: "Create type",
+    created: (key: string) => `Added ${key}. It is searchable now.`,
+  },
   exportJson: {
     title: "Export JSON",
     summary: (elements: number, images: number, kb: string) =>
       `${elements} elements, ${images} images, about ${kb}.`,
-    markdownHint: "Structure and types only — no positions, colours or images.",
     large: "Over 5 MB — the images are the reason. Export without them to share a smaller file.",
-    withImages: "Download with images",
-    withoutImages: "Export without images",
+    download: "Download",
   },
   exportImage: {
     title: "Export image",

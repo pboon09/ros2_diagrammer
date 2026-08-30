@@ -5,6 +5,7 @@ import { strings } from "../i18n/strings.js";
 import type { DiagramDocument, EdgeVisual, EndpointRole, Vec2 } from "../model/types.js";
 import { useProblems } from "../panels/Problems.tsx";
 import { saveNow, transaction, useDocumentStore } from "../store/documentStore.js";
+import { isEmptyDocument, visibleElementCount } from "../store/emptyDocument.js";
 import { countBySeverity } from "../validate.js";
 import type { ComponentType } from "react";
 import {
@@ -120,6 +121,7 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
   const closeMenu = useUiStore((s) => s.closeMenu);
   const inspectorPinned = useUiStore((s) => s.inspectorPinned);
   const toggleHidden = useUiStore((s) => s.toggleHidden);
+  const hiddenIds = useUiStore((s) => s.hiddenIds);
 
   const [, navigate] = useRoute();
   const { fitView, screenToFlowPosition } = useReactFlow();
@@ -152,7 +154,10 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
   const onSelectEndpoint = useCallback(
     (endpointId: string) => {
       const endpoint = doc.endpoints.find((e) => e.id === endpointId);
-      if (endpoint) setSelection([endpoint.nodeId]);
+      if (!endpoint) return;
+      setSelection([endpoint.nodeId]);
+      // One row narrows the highlight to that topic's counterparts alone.
+      useUiStore.getState().setFocus({ kind: "endpoint", id: endpointId });
     },
     [doc.endpoints, setSelection],
   );
@@ -205,12 +210,12 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
       }
       if (meta && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        setShowJsonExport(true);
+        if (visibleElementCount(doc, useUiStore.getState().hiddenIds) > 0) setShowJsonExport(true);
         return;
       }
       if (meta && event.key.toLowerCase() === "e") {
         event.preventDefault();
-        setShowExport(true);
+        if (visibleElementCount(doc, useUiStore.getState().hiddenIds) > 0) setShowExport(true);
         return;
       }
       if (meta && !event.shiftKey && "cxvd".includes(event.key.toLowerCase())) {
@@ -258,6 +263,7 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
       else if (event.key === "Escape") {
         ui.disarm();
         ui.closeMenu();
+        ui.setFocus(null);
         setSelection([]);
       } else if (event.key === "Delete" || event.key === "Backspace") {
         const unlocked = selection.filter((id) => !useUiStore.getState().isLocked(id));
@@ -682,6 +688,12 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
         onExportJson={() => setShowJsonExport(true)}
         onExportPng={() => setShowExport(true)}
         onExportMarkdown={() => exportDocumentMarkdown(doc)}
+        exportDisabled={visibleElementCount(doc, hiddenIds) === 0}
+        exportDisabledReason={
+          isEmptyDocument(doc)
+            ? strings.editor.nothingToExport
+            : strings.editor.nothingVisible
+        }
       />
 
       <ToolRail />
@@ -739,6 +751,9 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
         <ExportImageDialog
           documentName={doc.document.name}
           hasSelection={selection.length > 0}
+          selectionAllHidden={
+            selection.length > 0 && visibleElementCount(doc, hiddenIds, selection) === 0
+          }
           onClose={() => setShowExport(false)}
         />
       )}

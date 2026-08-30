@@ -81,10 +81,24 @@ const touch = (doc: DiagramDocument): DiagramDocument => ({
 
 const round = (p: Vec2): Vec2 => ({ x: Math.round(p.x), y: Math.round(p.y) });
 
-const patchVisual = <T extends { visual: { position: Vec2 } }>(item: T, position: Vec2): T => ({
-  ...item,
-  visual: { ...item.visual, position: round(position) },
-});
+const patchVisual = <T extends { visual: { position: Vec2; end?: Vec2 } }>(
+  item: T,
+  position: Vec2,
+): T => {
+  const next = round(position);
+  // A free arrow's loose end is absolute, so dragging the body carries it along
+  // instead of stretching the arrow.
+  const end = item.visual.end
+    ? {
+        x: item.visual.end.x + (next.x - item.visual.position.x),
+        y: item.visual.end.y + (next.y - item.visual.position.y),
+      }
+    : undefined;
+  return {
+    ...item,
+    visual: { ...item.visual, position: next, ...(end ? { end } : {}) },
+  };
+};
 
 export const useDocumentStore = create<Store>()(
   temporal(

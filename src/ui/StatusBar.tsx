@@ -1,5 +1,14 @@
 import { useReactFlow, useViewport } from "@xyflow/react";
-import { AlertTriangle, FolderTree, Layers, Map, Maximize2, Minus, Plus } from "lucide-react";
+import {
+  AlertTriangle,
+  FolderTree,
+  Highlighter,
+  Layers,
+  Map,
+  Maximize2,
+  Minus,
+  Plus,
+} from "lucide-react";
 import { strings } from "../i18n/strings.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import { Button, Tooltip } from "./primitives.tsx";
@@ -20,6 +29,8 @@ export function StatusBar({ problemCount }: { problemCount: number }) {
   const drawerTab = useUiStore((s) => s.drawerTab);
   const toggleDrawer = useUiStore((s) => s.toggleDrawer);
   const showMinimap = useUiStore((s) => s.showMinimap);
+  const highlightEnabled = useUiStore((s) => s.highlightEnabled);
+  const toggleHighlight = useUiStore((s) => s.toggleHighlight);
   const toggleMinimap = useUiStore((s) => s.toggleMinimap);
   const selectionCount = useDocumentStore((s) => s.selection.length);
 
@@ -80,6 +91,17 @@ export function StatusBar({ problemCount }: { problemCount: number }) {
         >
           {Math.round(zoom * 100)}%
         </span>
+        <Tooltip label={strings.editor.highlight} side="bottom">
+          <Button
+            variant="ghost"
+            className="btn-sm"
+            active={highlightEnabled}
+            aria-label={strings.editor.highlight}
+            onClick={toggleHighlight}
+          >
+            <Highlighter size={14} />
+          </Button>
+        </Tooltip>
         <Tooltip label={strings.editor.minimap} side="bottom">
           <Button
             variant="ghost"

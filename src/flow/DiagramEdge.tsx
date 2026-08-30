@@ -5,12 +5,15 @@ import {
   getBezierPath,
   getSmoothStepPath,
   getStraightPath,
+  Position,
+  useInternalNode,
   useReactFlow,
   type EdgeProps,
 } from "@xyflow/react";
+import { anchorPoint, nearestAnchor, rowSnapOffsets, snapOffset } from "./anchors.js";
 import { cssColor } from "../ui/ColorPicker.tsx";
 import { useDocumentStore } from "../store/documentStore.js";
-import type { EdgeShape, EdgeVisual, Vec2 } from "../model/types.js";
+import type { EdgeShape, EdgeVisual, HandleSide, Vec2 } from "../model/types.js";
 
 export interface DiagramEdgeData extends Record<string, unknown> {
   visual: EdgeVisual;
@@ -19,19 +22,34 @@ export interface DiagramEdgeData extends Record<string, unknown> {
   onWaypointsChange: (key: string, waypoints: Vec2[]) => void;
 }
 
+/**
+ * How far a step or smoothstep line runs straight out of an anchor before it is
+ * allowed to turn. Without it a line can leave sideways from a left-hand
+ * anchor, which reads as a mistake.
+ */
+const STUB = 20;
+
+const OUTWARD: Record<Position, Vec2> = {
+  [Position.Left]: { x: -1, y: 0 },
+  [Position.Right]: { x: 1, y: 0 },
+  [Position.Top]: { x: 0, y: -1 },
+  [Position.Bottom]: { x: 0, y: 1 },
+};
+
 const buildPath = (
   shape: EdgeShape,
   from: { x: number; y: number },
   to: { x: number; y: number },
-  props: EdgeProps,
+  sourcePosition: Position,
+  targetPosition: Position,
 ): [string, number, number] => {
   const geometry = {
     sourceX: from.x,
     sourceY: from.y,
     targetX: to.x,
     targetY: to.y,
-    sourcePosition: props.sourcePosition,
-    targetPosition: props.targetPosition,
+    sourcePosition,
+    targetPosition,
   };
   if (shape === "straight") {
     const [path, labelX, labelY] = getStraightPath({
@@ -71,11 +89,20 @@ function DiagramEdgeImpl(props: EdgeProps) {
     ? stored.map((w, i) => (i === dragged.index ? { x: dragged.x, y: dragged.y } : w))
     : stored;
 
-  const points = [
-    { x: props.sourceX, y: props.sourceY },
-    ...waypoints,
-    { x: props.targetX, y: props.targetY },
-  ];
+  // Anchors come from the element rects and the stored offsets, not from the
+  // handle's own position, so a line can attach anywhere along a side.
+  const source = useAnchor(props.source, visual.sourceHandle, visual.sourceOffset, {
+    x: props.sourceX,
+    y: props.sourceY,
+    position: props.sourcePosition,
+  });
+  const target = useAnchor(props.target, visual.targetHandle, visual.targetOffset, {
+    x: props.targetX,
+    y: props.targetY,
+    position: props.targetPosition,
+  });
+
+  const points = [source.point, ...waypoints, target.point];
 
   // An element wired to itself would otherwise be a zero-length line, so it
   // arcs out to one side and back.
@@ -87,14 +114,33 @@ function DiagramEdgeImpl(props: EdgeProps) {
     const r = 42;
     const { x, y } = points[0]!;
     segments.push(
-      `M ${x} ${y} C ${x + r} ${y - r}, ${x + r} ${y + r}, ${props.targetX} ${props.targetY}`,
+      `M ${x} ${y} C ${x + r} ${y - r}, ${x + r} ${y + r}, ${target.point.x} ${target.point.y}`,
     );
     labelX = x + r * 0.75;
     labelY = y;
   }
+  const orthogonal = shape === "step" || shape === "smoothstep";
   for (let i = 0; !isLoop && i < points.length - 1; i += 1) {
-    const [path, lx, ly] = buildPath(shape, points[i]!, points[i + 1]!, props);
-    segments.push(path);
+    const first = i === 0;
+    const last = i === points.length - 2;
+    // Only the two real ends face a side; a waypoint segment aims at the next
+    // point, so the chain stays continuous.
+    const from = first ? source.position : opposite(target.position);
+    const to = last ? target.position : opposite(source.position);
+    const [path, lx, ly] = buildPath(
+      shape,
+      first && orthogonal ? stubbed(points[i]!, source.position) : points[i]!,
+      last && orthogonal ? stubbed(points[i + 1]!, target.position) : points[i + 1]!,
+      from,
+      to,
+    );
+    segments.push(
+      first && orthogonal ? `M ${points[i]!.x} ${points[i]!.y} L ${path.slice(1)}` : path,
+    );
+    if (last && orthogonal) {
+      const end = stubbed(points[i + 1]!, target.position);
+      segments.push(`M ${end.x} ${end.y} L ${points[i + 1]!.x} ${points[i + 1]!.y}`);
+    }
     if (i === Math.floor((points.length - 1) / 2)) {
       labelX = lx;
       labelY = ly;
@@ -140,6 +186,24 @@ function DiagramEdgeImpl(props: EdgeProps) {
         style={{ cursor: "crosshair" }}
       />
       <EdgeLabelRenderer>
+        {props.selected && (
+          <>
+            <AnchorGrip
+              connectionId={props.id}
+              elementId={props.source}
+              at={source.point}
+              color={color}
+              end="source"
+            />
+            <AnchorGrip
+              connectionId={props.id}
+              elementId={props.target}
+              at={target.point}
+              color={color}
+              end="target"
+            />
+          </>
+        )}
         {waypoints.map((waypoint, index) => (
           <div
             key={index}
@@ -217,6 +281,117 @@ function dashArray(visual: EdgeVisual, width: number): string | undefined {
   if (style === "solid") return undefined;
   if (style === "dotted") return `0.1 ${Math.max(3, width * 2.5)}`;
   return width > 2 ? "10 6" : "6 4";
+}
+
+/**
+ * Drag either end around its element to move where the line attaches. On a node
+ * card the offset clicks onto the vertical centre of each endpoint row.
+ */
+function AnchorGrip({
+  connectionId,
+  elementId,
+  at,
+  color,
+  end,
+}: {
+  connectionId: string;
+  elementId: string;
+  at: Vec2;
+  color: string;
+  end: "source" | "target";
+}) {
+  const { screenToFlowPosition } = useReactFlow();
+  const node = useInternalNode(elementId);
+
+  const onPointerDown = (event: React.PointerEvent) => {
+    event.stopPropagation();
+    event.preventDefault();
+    if (!node?.measured?.width || !node.measured.height) return;
+    const rect = {
+      x: node.internals.positionAbsolute.x,
+      y: node.internals.positionAbsolute.y,
+      width: node.measured.width,
+      height: node.measured.height,
+    };
+    const snaps = rowSnapOffsets(elementId);
+    const apply = (e: PointerEvent) => {
+      const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      const nearest = nearestAnchor(rect, at);
+      const vertical = nearest.side === "left" || nearest.side === "right";
+      const offset = vertical
+        ? snapOffset(nearest.offset, snaps, rect.height)
+        : nearest.offset;
+      const live = useDocumentStore
+        .getState()
+        .doc.connections.find((c) => c.id === connectionId);
+      if (!live) return;
+      useDocumentStore.getState().updateConnection(connectionId, {
+        visual: {
+          ...live.visual,
+          [`${end}Handle`]: nearest.side,
+          [`${end}Offset`]: Math.round(offset * 1000) / 1000,
+        },
+      });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", apply);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", apply);
+    window.addEventListener("pointerup", up);
+  };
+
+  return (
+    <div
+      className="nodrag nopan edge-anchor-grip"
+      data-export-ignore
+      data-edge-anchor={end}
+      title="Drag to move where this line attaches"
+      onPointerDown={onPointerDown}
+      style={{
+        transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`,
+        borderColor: color,
+      }}
+    />
+  );
+}
+
+/** One STUB out along the side's normal, so the line leaves perpendicular. */
+function stubbed(point: Vec2, position: Position): Vec2 {
+  const out = OUTWARD[position];
+  return { x: point.x + out.x * STUB, y: point.y + out.y * STUB };
+}
+
+const opposite = (position: Position): Position =>
+  position === Position.Left
+    ? Position.Right
+    : position === Position.Right
+      ? Position.Left
+      : position === Position.Top
+        ? Position.Bottom
+        : Position.Top;
+
+/** The stored anchor if there is one, otherwise whatever React Flow measured. */
+function useAnchor(
+  elementId: string,
+  side: HandleSide | undefined,
+  offset: number | undefined,
+  fallback: { x: number; y: number; position: Position },
+): { point: Vec2; position: Position } {
+  const node = useInternalNode(elementId);
+  if (!side || side === "auto" || !node?.measured?.width || !node.measured.height) {
+    return { point: { x: fallback.x, y: fallback.y }, position: fallback.position };
+  }
+  return anchorPoint(
+    {
+      x: node.internals.positionAbsolute.x,
+      y: node.internals.positionAbsolute.y,
+      width: node.measured.width,
+      height: node.measured.height,
+    },
+    side,
+    offset ?? 0.5,
+  );
 }
 
 export const DiagramEdge = memo(DiagramEdgeImpl);

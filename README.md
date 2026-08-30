@@ -5,13 +5,12 @@
 <h1 align="center">ROS2 Diagrammer</h1>
 
 <p align="center">
-  <em>Draw your robot's architecture before you write a line of it.</em>
+Draw your robot's architecture before you write a line of it.
 </p>
 
 <p align="center">
   <a href="https://pboon09.github.io/ros2_diagrammer/"><img src="https://img.shields.io/badge/launch-live%20app-FD5E02?style=for-the-badge&logoColor=white" alt="Live app"></a>
   <a href="https://github.com/pboon09/ros2_diagrammer/actions/workflows/deploy.yml"><img src="https://img.shields.io/github/actions/workflow/status/pboon09/ros2_diagrammer/deploy.yml?branch=main&style=for-the-badge&label=build" alt="Build"></a>
-  <a href="https://github.com/pboon09/ros2_diagrammer/tags"><img src="https://img.shields.io/github/v/tag/pboon09/ros2_diagrammer?style=for-the-badge&label=version&color=FD5E02" alt="Version"></a>
   <img src="https://img.shields.io/badge/ROS%202-22314E?style=for-the-badge&logo=ros&logoColor=white" alt="ROS2">
   <a href="https://github.com/pboon09/ros2_diagrammer/blob/main/LICENSE"><img src="https://img.shields.io/github/license/pboon09/ros2_diagrammer?style=for-the-badge&color=555" alt="License"></a>
 </p>
@@ -20,8 +19,11 @@ A whiteboard that speaks ROS2. Drop in nodes, wire them up, and pick your topic
 types from the same 1,000-odd interfaces your workspace actually compiles
 against
 
-**Open it here → [pboon09.github.io/ros2_diagrammer](https://pboon09.github.io/ros2_diagrammer/)**
-
+<p align="center">
+  <a href="https://pboon09.github.io/ros2_diagrammer/">
+    <img src="https://img.shields.io/badge/%E2%86%92%20Open%20ROS2%20Diagrammer-FD5E02?style=for-the-badge&labelColor=1C2026" alt="Open ROS2 Diagrammer">
+  </a>
+</p>
 ## What it can do
 
 - 🎨 **Draw like you would anywhere else** — nodes, arrows, frames, text, images, drag, resize, group, lock

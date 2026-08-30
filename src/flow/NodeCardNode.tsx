@@ -15,6 +15,9 @@ export interface NodeCardData extends Record<string, unknown> {
   pkg: Package | null;
   endpoints: Endpoint[];
   showPrefix: boolean;
+  /** Shares a topic, service or action with whatever is focused. */
+  related: boolean;
+  highlightedEndpointIds: Set<string>;
   resolvedNames: boolean;
   onAddEndpoint: (nodeId: string, role: EndpointRole) => void;
   onSelectEndpoint: (endpointId: string) => void;
@@ -33,7 +36,9 @@ function Row({
   // its four sides like every other element.
   return (
     <div
-      className="endpoint-row mono"
+      className={`endpoint-row mono${
+        data.highlightedEndpointIds.has(endpoint.id) ? " is-related" : ""
+      }`}
       onClick={() => data.onSelectEndpoint(endpoint.id)}
       title={endpoint.interface}
     >
@@ -103,7 +108,7 @@ function NodeCardNodeImpl({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`node-card ${selected ? "is-selected" : ""}`}
+      className={`node-card ${selected ? "is-selected" : ""}${data.related ? " is-related" : ""}`}
       style={{ width, minWidth: CARD_MIN, maxWidth: CARD_MAX }}
     >
       <TransformOverlay

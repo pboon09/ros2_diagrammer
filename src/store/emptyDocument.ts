@@ -58,9 +58,26 @@ export const cascade = (count: number, base: { x: number; y: number }) => ({
   y: base.y + Math.floor(count / 4) * 260,
 });
 
-export const isEmptyDocument = (doc: DiagramDocument) =>
-  doc.packages.length === 0 &&
-  doc.nodes.length === 0 &&
-  doc.devices.length === 0 &&
-  doc.files.length === 0 &&
-  doc.annotations.length === 0;
+export const isEmptyDocument = (doc: DiagramDocument) => visibleElementCount(doc) === 0;
+
+/**
+ * What an export would actually contain. Hiding everything leaves nothing to
+ * write, so the check is on visible elements rather than on element count.
+ */
+export const visibleElementCount = (
+  doc: DiagramDocument,
+  hiddenIds: ReadonlySet<string> = new Set(),
+  only: readonly string[] | null = null,
+) => {
+  const counts = (items: { id: string }[]) =>
+    items.filter(
+      (item) => !hiddenIds.has(item.id) && (!only || only.includes(item.id)),
+    ).length;
+  return (
+    counts(doc.packages) +
+    counts(doc.nodes) +
+    counts(doc.devices) +
+    counts(doc.files) +
+    counts(doc.annotations)
+  );
+};

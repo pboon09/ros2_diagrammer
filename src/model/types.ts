@@ -166,6 +166,12 @@ export interface EdgeVisual {
   waypoints?: Vec2[];
   sourceHandle?: HandleSide;
   targetHandle?: HandleSide;
+  /**
+   * Where along the chosen side the line attaches, 0 at the top or left edge
+   * and 1 at the bottom or right. 0.5 is the middle of the side.
+   */
+  sourceOffset?: number;
+  targetOffset?: number;
   label?: string | null;
   labelPosition?: number;
   hidden?: boolean;

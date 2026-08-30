@@ -27,6 +27,8 @@ export function TopBar({
   onExportJson,
   onExportPng,
   onExportMarkdown,
+  exportDisabled,
+  exportDisabledReason,
 }: {
   errors: number;
   warnings: number;
@@ -36,6 +38,9 @@ export function TopBar({
   onExportJson: () => void;
   onExportPng: () => void;
   onExportMarkdown: () => void;
+  /** Nothing on the canvas: the three export actions have nothing to write. */
+  exportDisabled: boolean;
+  exportDisabledReason: string;
 }) {
   const name = useDocumentStore((s) => s.doc.document.name);
   const setDocumentMeta = useDocumentStore((s) => s.setDocumentMeta);
@@ -159,6 +164,8 @@ export function TopBar({
               </label>
               <button
                 className="menu-item"
+                disabled={exportDisabled}
+                title={exportDisabled ? exportDisabledReason : undefined}
                 onClick={() => {
                   onExportJson();
                   setExportOpen(false);
@@ -172,6 +179,8 @@ export function TopBar({
               </button>
               <button
                 className="menu-item"
+                disabled={exportDisabled}
+                title={exportDisabled ? exportDisabledReason : undefined}
                 onClick={() => {
                   onExportPng();
                   setExportOpen(false);
@@ -185,6 +194,8 @@ export function TopBar({
               </button>
               <button
                 className="menu-item"
+                disabled={exportDisabled}
+                title={exportDisabled ? exportDisabledReason : undefined}
                 onClick={() => {
                   onExportMarkdown();
                   setExportOpen(false);

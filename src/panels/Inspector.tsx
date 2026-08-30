@@ -594,7 +594,14 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
     };
     return (
       <div className="insp-section">
-        <Field label="Text" value={annotation.text} onCommit={(text) => store.updateAnnotation(annotation.id, { text })} />
+        {/* A frame is a decorative rectangle: text on canvas comes from a text annotation. */}
+        {annotation.kind !== "frame" && (
+          <Field
+            label="Text"
+            value={annotation.text}
+            onCommit={(text) => store.updateAnnotation(annotation.id, { text })}
+          />
+        )}
         {annotation.kind === "image" && (
           <label className="insp-field">
             <span className="panel-heading">Image</span>
@@ -705,6 +712,90 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
   return <EdgeInspector edgeKey={id} shapes={SHAPES} />;
 }
 
+/**
+ * Shape, colour, width, line style, arrowheads and label — shared by a bound
+ * connection and a free arrow, which differ only in what they attach to.
+ */
+function ArrowStyleSection({
+  visual,
+  onPatch,
+  shapes,
+}: {
+  visual: EdgeVisual;
+  onPatch: (next: EdgeVisual) => void;
+  shapes?: EdgeShape[];
+}) {
+  const arrowOptions: { value: ArrowStyle; label: string }[] = [
+    { value: "none", label: strings.panels.arrowNone },
+    { value: "open", label: strings.panels.arrowOpen },
+    { value: "filled", label: strings.panels.arrowFilled },
+  ];
+  const arrowValue = (which: "start" | "end"): ArrowStyle =>
+    (which === "end" ? visual.arrowEndStyle : visual.arrowStartStyle) ??
+    ((which === "end" ? visual.arrowEnd : visual.arrowStart) ? "filled" : "none");
+
+  return (
+    <>
+      {shapes && (
+        <label className="insp-field">
+          <span className="panel-heading">Shape</span>
+          <select
+            className="field"
+            value={visual.shape ?? "smoothstep"}
+            onChange={(event) => onPatch({ shape: event.target.value as EdgeShape })}
+          >
+            {shapes.map((shape) => (
+              <option key={shape} value={shape}>
+                {shape}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      <div className="insp-field">
+        <span className="panel-heading">{strings.panels.arrowheads}</span>
+        <div className="insp-row">
+          {(["start", "end"] as const).map((which) => (
+            <select
+              key={which}
+              className="field"
+              aria-label={which === "start" ? strings.panels.arrowStart : strings.panels.arrowEnd}
+              value={arrowValue(which)}
+              onChange={(event) =>
+                onPatch(
+                  which === "start"
+                    ? { arrowStartStyle: event.target.value as ArrowStyle }
+                    : { arrowEndStyle: event.target.value as ArrowStyle },
+                )
+              }
+            >
+              {arrowOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {`${
+                    which === "start"
+                      ? strings.panels.arrowStartShort
+                      : strings.panels.arrowEndShort
+                  } ${option.label}`}
+                </option>
+              ))}
+            </select>
+          ))}
+        </div>
+      </div>
+
+      <AppearanceSection
+        color={visual.color ?? "token:text-muted"}
+        onColor={(color) => onPatch({ color })}
+        strokeWidth={visual.strokeWidth ?? 1.5}
+        onStrokeWidth={(strokeWidth) => onPatch({ strokeWidth })}
+        lineStyle={visual.lineStyle ?? (visual.dashed ? "dashed" : "solid")}
+        onLineStyle={(lineStyle) => onPatch({ lineStyle })}
+      />
+    </>
+  );
+}
+
 function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape[] }) {
   const doc = useDocumentStore((s) => s.doc);
   const deleteConnections = useDocumentStore((s) => s.deleteConnections);
@@ -720,15 +811,6 @@ function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape
       .getState()
       .updateConnection(connection.id, { visual: { ...connection.visual, ...next } });
 
-  const arrowOptions: { value: ArrowStyle; label: string }[] = [
-    { value: "none", label: strings.panels.arrowNone },
-    { value: "open", label: strings.panels.arrowOpen },
-    { value: "filled", label: strings.panels.arrowFilled },
-  ];
-  const arrowValue = (which: "start" | "end"): ArrowStyle =>
-    (which === "end" ? visual.arrowEndStyle : visual.arrowStartStyle) ??
-    ((which === "end" ? visual.arrowEnd : visual.arrowStart) ? "filled" : "none");
-
   return (
     <div className="insp-section">
       <Field
@@ -739,61 +821,7 @@ function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape
         }
       />
 
-      <label className="insp-field">
-        <span className="panel-heading">Shape</span>
-        <select
-          className="field"
-          value={visual.shape ?? doc.settings.defaultEdgeShape}
-          onChange={(event) => patch({ shape: event.target.value as EdgeShape })}
-        >
-          {shapes.map((shape) => (
-            <option key={shape} value={shape}>
-              {shape}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <div className="insp-field">
-        <span className="panel-heading">{strings.panels.arrowheads}</span>
-        <div className="insp-row">
-          <select
-            className="field"
-            aria-label={strings.panels.arrowStart}
-            value={arrowValue("start")}
-            onChange={(event) =>
-              patch({ arrowStartStyle: event.target.value as ArrowStyle })
-            }
-          >
-            {arrowOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {`${strings.panels.arrowStartShort} ${option.label}`}
-              </option>
-            ))}
-          </select>
-          <select
-            className="field"
-            aria-label={strings.panels.arrowEnd}
-            value={arrowValue("end")}
-            onChange={(event) => patch({ arrowEndStyle: event.target.value as ArrowStyle })}
-          >
-            {arrowOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {`${strings.panels.arrowEndShort} ${option.label}`}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <AppearanceSection
-        color={visual.color ?? "token:text-muted"}
-        onColor={(color) => patch({ color })}
-        strokeWidth={visual.strokeWidth ?? 1.5}
-        onStrokeWidth={(strokeWidth) => patch({ strokeWidth })}
-        lineStyle={visual.lineStyle ?? (visual.dashed ? "dashed" : "solid")}
-        onLineStyle={(lineStyle) => patch({ lineStyle })}
-      />
+      <ArrowStyleSection visual={visual} onPatch={patch} shapes={shapes} />
 
       <label className="flex items-center gap-2 mb-3">
         <input

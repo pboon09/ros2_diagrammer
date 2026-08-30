@@ -34,6 +34,8 @@ const edgeVisual = z
     waypoints: z.array(vec2).optional(),
     sourceHandle: handleSide.optional(),
     targetHandle: handleSide.optional(),
+    sourceOffset: z.number().optional(),
+    targetOffset: z.number().optional(),
     label: z.string().nullable().optional(),
     labelPosition: z.number().optional(),
     hidden: z.boolean().optional(),
@@ -177,7 +179,8 @@ export const diagramDocumentSchema = z.object({
   annotations: z.array(
     z.object({
       id: z.string(),
-      kind: z.enum(["text", "image", "frame"]),
+      // "arrow" is accepted so an older document still loads; it is dropped.
+      kind: z.enum(["text", "image", "frame", "arrow"]),
       text: z.string(),
       imageAssetId: z.string().nullable(),
       visual: z.object({
@@ -195,6 +198,8 @@ export const diagramDocumentSchema = z.object({
         borderRadius: z.number(),
         rotation: z.number(),
         zIndex: z.number(),
+        end: vec2.optional(),
+        edge: edgeVisual.optional(),
       }),
     }),
   ),
@@ -263,6 +268,29 @@ export function readDocument(
 type MigratableDocument = DiagramDocument & { edgeOverrides?: EdgeOverrides };
 
 /**
+ * Node-to-node lines and free arrows were removed: relationships are read by
+ * highlighting now, and there are no floating arrows. Old documents still open;
+ * these entries are dropped, once, with a note in the console.
+ */
+function dropRetiredShapes(doc: DiagramDocument): DiagramDocument {
+  const nodeIds = new Set(doc.nodes.map((n) => n.id));
+  const connections = doc.connections.filter(
+    (c) => !(nodeIds.has(c.sourceElementId) && nodeIds.has(c.targetElementId)),
+  );
+  const annotations = doc.annotations.filter(
+    (a) => (a.kind as string) !== "arrow",
+  );
+  const droppedConnections = doc.connections.length - connections.length;
+  const droppedArrows = doc.annotations.length - annotations.length;
+  if (droppedConnections || droppedArrows) {
+    console.info(
+      `Dropped ${droppedConnections} node-to-node connections and ${droppedArrows} free arrows: both were retired in favour of relationship highlighting.`,
+    );
+  }
+  return { ...doc, connections, annotations };
+}
+
+/**
  * Edges used to be computed from matching topic names, with only the user's
  * visual tweaks persisted under edgeOverrides. Drawing is manual now, so an old
  * file is paired once more with the retired logic and the result is written out
@@ -270,6 +298,10 @@ type MigratableDocument = DiagramDocument & { edgeOverrides?: EdgeOverrides };
  */
 function migrate(doc: MigratableDocument): DiagramDocument {
   const { edgeOverrides, ...rest } = doc;
+  const dropped = dropRetiredShapes(rest);
+  if (dropped.connections !== rest.connections || dropped.annotations !== rest.annotations) {
+    Object.assign(rest, dropped);
+  }
   if (!edgeOverrides || rest.connections.length > 0) return rest as DiagramDocument;
 
   const endpointsById = new Map(rest.endpoints.map((e) => [e.id, e]));

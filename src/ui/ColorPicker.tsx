@@ -108,7 +108,10 @@ export function ColorPicker({
       </button>
 
       {open && (
-        <div className="menu" style={{ position: "absolute", top: 34, left: 0, width: 232 }}>
+        <div
+          className="menu"
+          style={{ position: "absolute", top: 34, left: 0, width: 232, maxWidth: "100%" }}
+        >
           <div style={{ padding: 6 }}>
             <Segmented<"theme" | "fixed">
               value={mode}

@@ -88,20 +88,20 @@ export function placeAt(tool: Tool, position: Vec2, size?: Size): string {
       return store.addDevice(
         drawn
           ? {
-              name: nextName("New device", new Set(store.doc.devices.map((d) => d.name))),
+              name: nextName("New device", new Set(store.doc.devices.map((d) => d.name)), "label"),
               visual: { ...deviceDefaults, size: drawn },
             }
-          : { name: nextName("New device", new Set(store.doc.devices.map((d) => d.name))) },
+          : { name: nextName("New device", new Set(store.doc.devices.map((d) => d.name)), "label") },
         at,
       );
     case "file":
       return store.addFile(
         drawn
           ? {
-              name: nextName("config.yaml", new Set(store.doc.files.map((f) => f.name))),
+              name: nextName("config.yaml", new Set(store.doc.files.map((f) => f.name)), "label"),
               visual: { ...fileDefaults, size: drawn },
             }
-          : { name: nextName("config.yaml", new Set(store.doc.files.map((f) => f.name))) },
+          : { name: nextName("config.yaml", new Set(store.doc.files.map((f) => f.name)), "label") },
         at,
       );
     case "text":

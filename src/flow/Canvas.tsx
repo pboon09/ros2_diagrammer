@@ -16,12 +16,14 @@ import {
   type Connection,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import type { EdgeVisual, Endpoint, EndpointRole, Vec2 } from "../model/types.js";
+import type { EdgeVisual, Endpoint, EndpointRole, HandleSide, Vec2 } from "../model/types.js";
 import { isEmptyDocument } from "../store/emptyDocument.js";
 import { transaction, useDocumentStore } from "../store/documentStore.js";
 import { duplicateElements } from "../ui/clipboard.js";
 import { placeAt } from "../ui/placement.js";
 import { useUiStore, type MenuTarget } from "../ui/uiStore.js";
+import { SIDE_LETTER, sideFromHandleId } from "./anchors.js";
+import { computeHighlight, isHighlighting } from "./highlight.js";
 import { ConnectionPreview } from "./ConnectionPreview.tsx";
 import { DiagramEdge } from "./DiagramEdge.tsx";
 import { NodeCardNode, type NodeCardData } from "./NodeCardNode.tsx";
@@ -59,6 +61,14 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   const showMinimap = useUiStore((s) => s.showMinimap);
   const inspectorWidth = useUiStore((s) => s.inspectorWidth);
   const locked = useUiStore((s) => s.locked);
+  const focus = useUiStore((s) => s.focus);
+  const highlightEnabled = useUiStore((s) => s.highlightEnabled);
+
+  const highlight = useMemo(
+    () => computeHighlight(doc, highlightEnabled ? focus : null),
+    [doc, focus, highlightEnabled],
+  );
+  const highlighting = isHighlighting(highlight);
   const groups = useUiStore((s) => s.groups);
 
   const { screenToFlowPosition, getViewport, setViewport, fitView } = useReactFlow();
@@ -105,10 +115,28 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
     return map;
   }, [doc.endpoints]);
 
+  /**
+   * Stable objects: returning a fresh `{style:{...}}` per call gave every card a
+   * new identity on every render, so setNodes → onSelectionChange → setState
+   * never settled and React bailed out with "maximum update depth exceeded".
+   */
+  const dimStyles = useMemo(
+    () => ({
+      isolated: { style: { opacity: 0.18 } },
+      unrelated: { style: { opacity: 0.15 } },
+      none: {},
+    }),
+    [],
+  );
+
   const dimmed = useCallback(
-    (id: string) =>
-      isolatedNodeIds && !isolatedNodeIds.has(id) ? { style: { opacity: 0.18 } } : {},
-    [isolatedNodeIds],
+    (id: string) => {
+      if (isolatedNodeIds && !isolatedNodeIds.has(id)) return dimStyles.isolated;
+      // Unrelated elements drop back so the related ones read as a group.
+      if (highlighting && !highlight.nodeIds.has(id)) return dimStyles.unrelated;
+      return dimStyles.none;
+    },
+    [isolatedNodeIds, highlighting, highlight, dimStyles],
   );
 
   // Split per collection: editing an annotation must not rebuild every node card.
@@ -123,6 +151,8 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
             endpoints: endpointsByNode.get(node.id) ?? [],
             showPrefix: doc.settings.showInterfacePackagePrefix,
             resolvedNames: doc.settings.topicNameDisplay === "resolved",
+            related: highlighting && highlight.nodeIds.has(node.id),
+            highlightedEndpointIds: highlight.endpointIds,
             onAddEndpoint,
             onSelectEndpoint,
           };
@@ -143,6 +173,8 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       selection,
       packagesById,
       endpointsByNode,
+      highlighting,
+      highlight,
       dimmed,
       onAddEndpoint,
       onSelectEndpoint,
@@ -237,6 +269,10 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   );
 
   const edges: Edge[] = useMemo(() => {
+    const handleId = (end: "source" | "target", side: HandleSide | undefined) =>
+      side && side !== "auto"
+        ? { [`${end}Handle`]: `${SIDE_LETTER[side]}-${end === "source" ? "out" : "in"}` }
+        : {};
     const marker = (which: "markerStart" | "markerEnd", visual: EdgeVisual) => {
       const legacy = which === "markerEnd" ? visual.arrowEnd : visual.arrowStart;
       const style =
@@ -254,18 +290,17 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
     };
 
     const visible = (id: string) => !hiddenIds.has(id);
+    const isNode = (id: string) => doc.nodes.some((n) => n.id === id);
     return doc.connections
       .filter((c) => visible(c.sourceElementId) && visible(c.targetElementId))
+      // Node-to-node lines are gone; relationships are read by highlighting.
+      .filter((c) => !(isNode(c.sourceElementId) && isNode(c.targetElementId)))
       .map((connection) => ({
         id: connection.id,
         source: connection.sourceElementId,
         target: connection.targetElementId,
-        ...(connection.visual.sourceHandle
-          ? { sourceHandle: `${connection.visual.sourceHandle}-out` }
-          : {}),
-        ...(connection.visual.targetHandle
-          ? { targetHandle: `${connection.visual.targetHandle}-in` }
-          : {}),
+        ...handleId("source", connection.visual.sourceHandle),
+        ...handleId("target", connection.visual.targetHandle),
         type: "diagram",
         reconnectable: true,
         // Markers carry the edge's own colour, so line, heads and label match.
@@ -283,7 +318,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
           onWaypointsChange,
         },
       }));
-  }, [doc.connections, doc.settings.defaultEdgeShape, hiddenIds, onWaypointsChange]);
+  }, [doc.connections, doc.nodes, doc.settings.defaultEdgeShape, hiddenIds, onWaypointsChange]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => setNodes((current) => applyNodeChanges(changes, current)),
@@ -395,6 +430,23 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   );
 
   /** React Flow fires this on every render, so only a real change may reach the store. */
+  /** Selecting a card lights every node it shares a name with. */
+  const onNodeClick = useCallback(
+    (_event: React.MouseEvent, node: Node) => {
+      const ui = useUiStore.getState();
+      if (!ui.highlightEnabled) return;
+      if (ui.focus?.kind === "endpoint") {
+        const endpoint = docRef.current.endpoints.find((e) => e.id === ui.focus?.id);
+        // A row click already set the narrower focus; do not widen it again.
+        if (endpoint?.nodeId === node.id) return;
+      }
+      ui.setFocus(docRef.current.nodes.some((n) => n.id === node.id)
+        ? { kind: "node", id: node.id }
+        : null);
+    },
+    [],
+  );
+
   const onSelectionChange = useCallback(
     ({ nodes: selected, edges: selectedEdges }: { nodes: Node[]; edges: Edge[] }) => {
       // Edge ids share the selection array; the inspector falls through to the
@@ -426,24 +478,21 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
     [setSelection],
   );
 
-  const side = (handle: string | null | undefined) => {
-    const match = /^([lrtb])-(in|out)$/.exec(handle ?? "");
-    return match ? ({ l: "left", r: "right", t: "top", b: "bottom" } as const)[match[1] as "l"] : undefined;
-  };
 
   const onConnect: OnConnect = useCallback(
     (connection: Connection) => {
       // React Flow only fires this on a valid drop, so a release over empty
       // canvas never reaches here and nothing dangling is created.
       if (!connection.source || !connection.target) return;
-      const sourceSide = side(connection.sourceHandle);
-      const targetSide = side(connection.targetHandle);
+      const sourceSide = sideFromHandleId(connection.sourceHandle);
+      const targetSide = sideFromHandleId(connection.targetHandle);
       transaction(() =>
         addConnection(connection.source!, connection.target!, {
           visual: {
             arrowEnd: true,
-            ...(sourceSide ? { sourceHandle: sourceSide } : {}),
-            ...(targetSide ? { targetHandle: targetSide } : {}),
+            // Middle of the side to begin with; the user drags it from there.
+            ...(sourceSide ? { sourceHandle: sourceSide, sourceOffset: 0.5 } : {}),
+            ...(targetSide ? { targetHandle: targetSide, targetOffset: 0.5 } : {}),
           },
         }),
       );
@@ -457,16 +506,16 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       if (!connection.source || !connection.target) return;
       const existing = docRef.current.connections.find((c) => c.id === oldEdge.id);
       if (!existing) return;
-      const sourceSide = side(connection.sourceHandle);
-      const targetSide = side(connection.targetHandle);
+      const sourceSide = sideFromHandleId(connection.sourceHandle);
+      const targetSide = sideFromHandleId(connection.targetHandle);
       transaction(() =>
         updateConnection(oldEdge.id, {
           sourceElementId: connection.source!,
           targetElementId: connection.target!,
           visual: {
             ...existing.visual,
-            ...(sourceSide ? { sourceHandle: sourceSide } : {}),
-            ...(targetSide ? { targetHandle: targetSide } : {}),
+            ...(sourceSide ? { sourceHandle: sourceSide, sourceOffset: 0.5 } : {}),
+            ...(targetSide ? { targetHandle: targetSide, targetOffset: 0.5 } : {}),
           },
         }),
       );
@@ -480,6 +529,8 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   const onPaneClick = useCallback(() => {
     const ui = useUiStore.getState();
     if (ui.contextMenu) ui.closeMenu();
+    // Empty canvas restores everything to full opacity.
+    ui.setFocus(null);
   }, []);
 
   /** Press-drag-release on the pane while a tool is armed draws the new shape. */
@@ -598,6 +649,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       edgesReconnectable
       elevateEdgesOnSelect
       onSelectionChange={onSelectionChange}
+      onNodeClick={onNodeClick}
       onPaneClick={onPaneClick}
       onPointerDown={onPaneMouseDown}
       onPaneMouseMove={onPaneMouseMove}

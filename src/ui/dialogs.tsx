@@ -7,9 +7,6 @@ import {
   downloadDataUrl,
   downloadText,
   exportDocumentJson,
-  exportDocumentJsonWithoutImages,
-  exportDocumentMarkdown,
-  documentToMarkdown,
   exportPng,
   summariseJsonExport,
 } from "./io.js";
@@ -72,7 +69,7 @@ export function MergeDialog({
         </span>
       </label>
       <p className="mono text-[13px] mb-3">{strings.merge.preview(preview)}</p>
-      <div className="flex gap-2 justify-end">
+      <div className="dialog-actions">
         <button className="btn" onClick={onCancel}>
           {strings.merge.cancel}
         </button>
@@ -87,10 +84,13 @@ export function MergeDialog({
 export function ExportImageDialog({
   documentName,
   hasSelection,
+  selectionAllHidden = false,
   onClose,
 }: {
   documentName: string;
   hasSelection: boolean;
+  /** Selection-only export with nothing visible selected would write a blank. */
+  selectionAllHidden?: boolean;
   onClose: () => void;
 }) {
   const doc = useDocumentStore((s) => s.doc);
@@ -293,11 +293,16 @@ export function ExportImageDialog({
 
       {error && <p style={{ color: "var(--error)", marginBottom: 8 }}>{error}</p>}
 
-      <div className="flex gap-2 justify-end">
+      <div className="dialog-actions">
         <button className="btn" onClick={onClose}>
           {strings.merge.cancel}
         </button>
-        <button className="btn btn-primary" onClick={() => void run()}>
+        <button
+          className="btn btn-primary"
+          disabled={selectionAllHidden}
+          title={selectionAllHidden ? strings.editor.nothingVisibleSelected : undefined}
+          onClick={() => void run()}
+        >
           {strings.exportImage.download}
         </button>
       </div>
@@ -312,7 +317,6 @@ export function ExportJsonDialog({
   doc: DiagramDocument;
   onClose: () => void;
 }) {
-  const markdownBytes = documentToMarkdown(doc).length;
   const [summary, setSummary] = useState<Awaited<
     ReturnType<typeof summariseJsonExport>
   > | null>(null);
@@ -331,6 +335,8 @@ export function ExportJsonDialog({
       <h2 className="display text-[16px] mb-2">{strings.exportJson.title}</h2>
       {summary ? (
         <>
+          {/* Images are always embedded: a file that cannot open on its own
+              defeats the point of sharing one file. */}
           <p className="mb-2">
             {strings.exportJson.summary(
               summary.elements,
@@ -343,37 +349,18 @@ export function ExportJsonDialog({
               {strings.exportJson.large}
             </p>
           )}
-          <div className="flex gap-2 justify-end">
-            <button className="btn" onClick={onClose}>
+          <div className="dialog-actions">
+            <button className="btn btn-auto" onClick={onClose}>
               {strings.merge.cancel}
             </button>
             <button
-              className="btn"
-              title={strings.exportJson.markdownHint}
-              onClick={() => {
-                exportDocumentMarkdown(doc);
-                onClose();
-              }}
-            >
-              {strings.editor.exportMarkdown} ({kb(markdownBytes)})
-            </button>
-            <button
-              className="btn"
-              onClick={() => {
-                void exportDocumentJsonWithoutImages(doc);
-                onClose();
-              }}
-            >
-              {strings.exportJson.withoutImages} ({kb(summary.bytesWithoutImages)})
-            </button>
-            <button
-              className="btn btn-primary"
+              className="btn btn-auto btn-primary"
               onClick={() => {
                 void exportDocumentJson(doc);
                 onClose();
               }}
             >
-              {strings.exportJson.withImages}
+              {strings.exportJson.download}
             </button>
           </div>
         </>
@@ -430,16 +417,8 @@ function writeExportSettings(settings: ExportSettings) {
 
 function Overlay({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      className="fixed inset-0 flex items-center justify-center"
-      style={{ background: "rgb(0 0 0 / 0.35)", zIndex: 50 }}
-    >
-      <div
-        className="panel border rounded-[10px] p-4 text-[13px]"
-        style={{ width: 420 }}
-        role="dialog"
-        aria-modal="true"
-      >
+    <div className="dialog-backdrop">
+      <div className="dialog panel" role="dialog" aria-modal="true">
         {children}
       </div>
     </div>

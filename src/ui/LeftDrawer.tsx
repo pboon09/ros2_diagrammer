@@ -5,6 +5,7 @@ import { Explorer } from "../panels/Explorer.tsx";
 import { Problems } from "../panels/Problems.tsx";
 import type { Problem } from "../validate.js";
 import { InterfacesPanel } from "./InterfacesPanel.tsx";
+import type { ImportSummary } from "./interfaceRegistry.js";
 import type { InterfaceDatabase } from "./interfaceRegistry.js";
 import { Button } from "./primitives.tsx";
 import { useUiStore, type DrawerTab } from "./uiStore.js";
@@ -18,7 +19,7 @@ export function LeftDrawer({
 }: {
   database: InterfaceDatabase | null;
   problems: Problem[];
-  onImported: (summary: { imported: number; shadowing: number; diverging: number }) => void;
+  onImported: (summary: ImportSummary) => void;
 }) {
   const open = useUiStore((s) => s.drawerOpen);
   const tab = useUiStore((s) => s.drawerTab);

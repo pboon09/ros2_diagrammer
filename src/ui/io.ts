@@ -201,15 +201,9 @@ export async function summariseJsonExport(doc: DiagramDocument) {
     images: assetIds.size,
     // base64 costs about a third more than the raw bytes.
     bytesWithImages: withoutImages + Math.round(imageBytes * 1.37),
-    bytesWithoutImages: withoutImages,
   };
 }
 
-export async function exportDocumentJsonWithoutImages(doc: DiagramDocument) {
-  const safeName = doc.document.name.replace(/[^\w.-]+/g, "_") || "diagram";
-  // imageAssetId references stay, so a teammate holding the images resolves them.
-  downloadText(`${safeName}.rosdiag.json`, writeCanonical({ ...doc, assets: {} }));
-}
 
 const cssVar = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();

@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from "react";
-import type { Size } from "../model/types.js";
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import type { Size, Vec2 } from "../model/types.js";
+import { Handle, Position, useReactFlow, type NodeProps } from "@xyflow/react";
 import { db } from "../store/db.js";
 import type { Annotation, DiagramFile, Device } from "../model/types.js";
 import { useDocumentStore } from "../store/documentStore.js";

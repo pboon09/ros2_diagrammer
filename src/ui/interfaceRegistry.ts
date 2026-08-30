@@ -90,6 +90,10 @@ export interface ImportSummary {
   imported: number;
   shadowing: number;
   diverging: number;
+  packages: string[];
+  byKind: { msg: number; srv: number; action: number };
+  /** Packages holding at least one type that shadows a bundled one. */
+  shadowedPackages: string[];
 }
 
 /** Ingests the output of tools/export-my-interfaces.py. */
@@ -105,13 +109,19 @@ export async function importLocalDatabase(json: string): Promise<ImportSummary> 
   const rows: StoredLocalInterface[] = [];
   let shadowing = 0;
   let diverging = 0;
+  const packages = new Set<string>();
+  const shadowedPackages = new Set<string>();
+  const byKind = { msg: 0, srv: 0, action: 0 };
 
   for (const raw of parsed.entries) {
     if (raw.kind !== "msg" && raw.kind !== "srv" && raw.kind !== "action") continue;
     const key = `${raw.package}/${raw.kind}/${raw.name}`;
     const bundled = current.bundledByKey.get(key);
+    packages.add(raw.package);
+    byKind[raw.kind] += 1;
     if (bundled) {
       shadowing += 1;
+      shadowedPackages.add(raw.package);
       if (bundled.definition.trim() !== raw.definition.trim()) diverging += 1;
     }
     rows.push({
@@ -126,7 +136,104 @@ export async function importLocalDatabase(json: string): Promise<ImportSummary> 
 
   await db.localInterfaces.bulkPut(rows);
   await loadInterfaceDatabase(true);
-  return { imported: rows.length, shadowing, diverging };
+  return {
+    imported: rows.length,
+    shadowing,
+    diverging,
+    packages: [...packages].sort(),
+    byKind,
+    shadowedPackages: [...shadowedPackages].sort(),
+  };
+}
+
+export interface FolderScan {
+  packages: {
+    name: string;
+    entries: { package: string; kind: "msg" | "srv" | "action"; name: string; definition: string }[];
+  }[];
+}
+
+const KIND_OF: Record<string, "msg" | "srv" | "action"> = {
+  msg: "msg",
+  srv: "srv",
+  action: "action",
+};
+
+/** `<pkg>/msg/Foo.msg` — the directory above the file names its kind. */
+function classify(path: string): { kind: "msg" | "srv" | "action"; name: string } | null {
+  const parts = path.split("/");
+  const file = parts.pop() ?? "";
+  const folder = parts.pop() ?? "";
+  const dot = file.lastIndexOf(".");
+  if (dot < 0) return null;
+  const suffix = file.slice(dot + 1);
+  const kind = KIND_OF[suffix];
+  if (!kind || folder !== suffix) return null;
+  return { kind, name: file.slice(0, dot) };
+}
+
+const packageNameFrom = (xml: string): string | null =>
+  /<name>\s*([^<\s]+)\s*<\/name>/.exec(xml)?.[1] ?? null;
+
+/**
+ * Turns a dropped folder into packages. A package.xml names its package, and
+ * every msg/srv/action file beneath that directory belongs to it, so several
+ * packages in one drop all register.
+ */
+export async function scanPackageFolder(
+  files: { path: string; read: () => Promise<string> }[],
+): Promise<FolderScan> {
+  const roots: { dir: string; name: string }[] = [];
+  for (const file of files) {
+    if (!file.path.endsWith("package.xml")) continue;
+    const name = packageNameFrom(await file.read());
+    if (name) roots.push({ dir: file.path.slice(0, -"package.xml".length), name });
+  }
+  // Deepest first, so a nested package claims its own files.
+  roots.sort((a, b) => b.dir.length - a.dir.length);
+
+  const byPackage = new Map<string, FolderScan["packages"][number]>();
+  for (const file of files) {
+    const root = roots.find((r) => file.path.startsWith(r.dir));
+    if (!root) continue;
+    const classified = classify(file.path);
+    if (!classified) continue;
+    let bucket = byPackage.get(root.name);
+    if (!bucket) byPackage.set(root.name, (bucket = { name: root.name, entries: [] }));
+    bucket.entries.push({
+      package: root.name,
+      kind: classified.kind,
+      name: classified.name,
+      definition: await file.read(),
+    });
+  }
+  for (const root of roots) {
+    if (!byPackage.has(root.name)) byPackage.set(root.name, { name: root.name, entries: [] });
+  }
+  return { packages: [...byPackage.values()].sort((a, b) => (a.name < b.name ? -1 : 1)) };
+}
+
+/** Commits a scan, reusing the JSON path so the reporting is identical. */
+export function importScannedFolder(scan: FolderScan): Promise<ImportSummary> {
+  return importLocalDatabase(
+    JSON.stringify({ entries: scan.packages.flatMap((p) => p.entries), distro: "folder" }),
+  );
+}
+
+/**
+ * One type, typed in by hand, for a user with no workspace to export from. It
+ * lands in the same table an import writes to, so it is searchable at once.
+ */
+export async function addLocalInterface(entry: {
+  package: string;
+  kind: "msg" | "srv" | "action";
+  name: string;
+  definition: string;
+}): Promise<string> {
+  const key = `${entry.package}/${entry.kind}/${entry.name}`;
+  await db.localInterfaces.put({ ...entry, key, sourceLabel: "hand-written" });
+  await loadInterfaceDatabase(true);
+  return key;
 }
 
 export const KIND_FOR_ROLE = {

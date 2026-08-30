@@ -20,6 +20,17 @@ import { deviceCategoryOf, fileTypeOf } from "../ui/elementKinds.js";
 import { cssColor } from "../ui/ColorPicker.tsx";
 import { nameError } from "../validate.js";
 
+interface GroupRow {
+  id: string;
+  name: string;
+  icon: React.ReactNode;
+  typeLabel?: string;
+  count?: number;
+  draggable?: boolean;
+  validate?: (next: string) => string | null;
+  commit: (next: string) => void;
+}
+
 export interface ExplorerProps {
   hiddenIds: Set<string>;
   onToggleHidden: (id: string) => void;
@@ -137,56 +148,140 @@ export function Explorer({
     event.dataTransfer.setData("text/node-id", ids.join(","));
   };
 
-  const flatSection = (
-    key: string,
-    label: string,
-    rows: {
-      id: string;
-      name: string;
-      typeLabel: string;
-      icon: React.ReactNode;
-      commit: (next: string) => void;
-    }[],
-  ) => {
+  /**
+   * One shape for all three groups: a parent carrying count, eye and delete,
+   * and children carrying eye and delete. Only what fills the rows differs.
+   */
+  const Group = ({
+    id,
+    label,
+    rows,
+    onAdd,
+    onRenameGroup,
+    onDeleteGroup,
+    dropTarget,
+  }: {
+    id: string;
+    label: React.ReactNode;
+    rows: GroupRow[];
+    onAdd?: () => void;
+    onRenameGroup?: (next: string) => void;
+    onDeleteGroup?: () => void;
+    dropTarget?: string | null;
+  }) => {
+    const isCollapsed = collapsed.has(id);
+    const allHidden = rows.length > 0 && rows.every((r) => hiddenIds.has(r.id));
     const visible = rows.filter((r) => nameMatches(r.name));
-    if (rows.length === 0) return null;
-    const isCollapsed = collapsed.has(key);
     return (
-      <li key={key} role="treeitem" aria-expanded={!isCollapsed}>
-        <div className="tree-row" style={{ "--depth": 0 } as React.CSSProperties}>
+      <li role="treeitem" aria-expanded={!isCollapsed}>
+        <div
+          className={`tree-row${selection.includes(id) ? " is-selected" : ""}`}
+          style={{ "--depth": 0 } as React.CSSProperties}
+          onClick={(event) => onRenameGroup && pick(id, event)}
+          {...(dropTarget !== undefined
+            ? {
+                onDragOver: (event: React.DragEvent) => event.preventDefault(),
+                onDrop: (event: React.DragEvent) => dropNodes(event, dropTarget ?? null),
+              }
+            : {})}
+        >
           <button
             className="tree-chevron nodrag"
             aria-label={isCollapsed ? "Expand" : "Collapse"}
-            onClick={() => toggleCollapse(key)}
+            onClick={(event) => {
+              event.stopPropagation();
+              toggleCollapse(id);
+            }}
           >
             {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
           </button>
-          <span className="tree-name" style={{ color: "var(--text-muted)" }}>
-            {label}
-          </span>
+          {onRenameGroup ? (
+            <InlineEdit
+              className="tree-name"
+              elementId={id}
+              value={typeof label === "string" ? label : ""}
+              validate={(v) => nameError("token", v)}
+              onCommit={onRenameGroup}
+            />
+          ) : (
+            <span className="tree-name" style={{ color: "var(--text-muted)" }}>
+              {label}
+            </span>
+          )}
+          {lockMark(id)}
           <span className="tree-count">{rows.length}</span>
-          <span className="tree-actions" />
-          <span className="tree-eye" />
+          <span className="tree-actions">
+            {onAdd && (
+              <button
+                className="tree-eye"
+                aria-label={strings.panels.addNodeHere}
+                title={strings.panels.addNodeHere}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onAdd();
+                }}
+              >
+                <Plus size={13} />
+              </button>
+            )}
+            {onDeleteGroup && (
+              <button
+                className="tree-eye"
+                aria-label={strings.panels.deleteGroup}
+                title={strings.panels.deleteGroup}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  // The group takes its contents with it, so it is confirmed.
+                  if (window.confirm(strings.panels.confirmDeleteGroup(rows.length))) {
+                    onDeleteGroup();
+                  }
+                }}
+              >
+                <Trash2 size={13} />
+              </button>
+            )}
+          </span>
+          <button
+            className="tree-eye"
+            aria-label="Toggle visibility"
+            title="Toggle visibility"
+            onClick={(event) => {
+              event.stopPropagation();
+              for (const row of rows) {
+                if (hiddenIds.has(row.id) === allHidden) onToggleHidden(row.id);
+              }
+            }}
+          >
+            {allHidden ? <EyeOff size={13} /> : <Eye size={13} />}
+          </button>
         </div>
+
         {!isCollapsed && (
           <ul>
             {visible.map((row) => (
               <li key={row.id} role="treeitem">
                 <div
-                  className={`tree-row tree-row-typed${selection.includes(row.id) ? " is-selected" : ""}`}
+                  className={`tree-row${selection.includes(row.id) ? " is-selected" : ""}`}
                   style={{ "--depth": 1 } as React.CSSProperties}
+                  {...(row.draggable
+                    ? {
+                        draggable: true,
+                        onDragStart: (event: React.DragEvent) => startNodeDrag(event, row.id),
+                      }
+                    : {})}
                   onClick={(event) => pick(row.id, event)}
                 >
                   <span className="tree-chevron">{row.icon}</span>
-                  <span className="tree-type">{row.typeLabel}</span>
+                  {row.typeLabel && <span className="tree-type">{row.typeLabel}</span>}
                   <InlineEdit
                     className="tree-name"
                     elementId={row.id}
                     value={row.name}
+                    {...(row.validate ? { validate: row.validate } : {})}
                     onCommit={row.commit}
                   />
                   {lockMark(row.id)}
-                  <span className="tree-count" />
+                  <span className="tree-count">{row.count ?? ""}</span>
                   <span className="tree-actions">
                     <button
                       className="tree-eye"
@@ -213,6 +308,16 @@ export function Explorer({
                 </div>
               </li>
             ))}
+            {dropTarget !== undefined && dropTarget && (
+              <li
+                className="text-[13px] py-1 px-1 rounded"
+                style={{ color: "var(--text-muted)", border: "1px dashed var(--border)" }}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => dropNodes(event, dropTarget)}
+              >
+                Drop a node here to move it into {label}
+              </li>
+            )}
           </ul>
         )}
       </li>
@@ -270,192 +375,77 @@ export function Explorer({
         {groups.map((group) => {
           const key = group.id ?? "__ungrouped";
           const members = doc.nodes.filter((n) => n.packageId === group.id);
-          const isCollapsed = collapsed.has(key);
           return (
-            <li key={key} role="treeitem" aria-expanded={!isCollapsed}>
-              <div
-                className={`tree-row${group.id && selection.includes(group.id) ? " is-selected" : ""}`}
-                style={{ "--depth": 0 } as React.CSSProperties}
-                onClick={(event) => group.id && pick(group.id, event)}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => dropNodes(event, group.id)}
-              >
-                <button
-                  className="tree-chevron nodrag"
-                  aria-label={isCollapsed ? "Expand" : "Collapse"}
-                  onClick={() => toggleCollapse(key)}
-                >
-                  {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                </button>
-                {group.id ? (
-                  <InlineEdit
-                    className="tree-name"
-                    elementId={group.id}
-                    value={group.label}
-                    validate={(v) => nameError("token", v)}
-                    onCommit={(name) => updatePackage(group.id!, { name })}
-                  />
-                ) : (
-                  <span className="tree-name" style={{ color: "var(--text-muted)" }}>
-                    {group.label}
-                  </span>
-                )}
-                {group.id ? lockMark(group.id) : <span className="tree-lock" />}
-                <span className="tree-count">{members.length}</span>
-                {!group.id && <span className="tree-actions" />}
-                {group.id && (
-                  <span className="tree-actions">
-                    <button
-                      className="tree-eye"
-                      aria-label={strings.panels.addNodeHere}
-                      title={strings.panels.addNodeHere}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        // Created inside this package and straight into rename.
-                        const id = addNode({
-                          packageId: group.id,
-                          nodeName: nextName(
-                            "new_node",
-                            new Set(doc.nodes.map((n) => n.nodeName)),
-                          ),
-                        });
-                        useUiStore.getState().requestRename(id);
-                      }}
-                    >
-                      <Plus size={13} />
-                    </button>
-                    <button
-                      className="tree-eye"
-                      aria-label={strings.panels.deletePackage}
-                      title={strings.panels.deletePackage}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        deleteElements([group.id!]);
-                      }}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </span>
-                )}
-                {group.id ? (
-                  <button
-                    className="tree-eye"
-                    aria-label="Toggle visibility"
-                    onClick={() => onToggleHidden(group.id!)}
-                  >
-                    {hiddenIds.has(group.id) ? <EyeOff size={13} /> : <Eye size={13} />}
-                  </button>
-                ) : (
-                  <span className="tree-eye" />
-                )}
-              </div>
-
-              {!isCollapsed && (
-                <ul>
-                  {members.map((node) => {
-                    const nodeEndpoints = doc.endpoints.filter(
-                      (e) => e.nodeId === node.id && matches(e),
-                    );
-                    if (query.trim() && nodeEndpoints.length === 0 && !nameMatches(node.nodeName))
-                      return null;
-                    return (
-                      <li key={node.id} role="treeitem">
-                        <div
-                          className={`tree-row${selection.includes(node.id) ? " is-selected" : ""}`}
-                          style={{ "--depth": 1 } as React.CSSProperties}
-                          draggable
-                          onDragStart={(event) => startNodeDrag(event, node.id)}
-                          onClick={(event) => pick(node.id, event)}
-                        >
-                          <span className="tree-chevron" />
-                          <InlineEdit
-                            className="tree-name"
-                            elementId={node.id}
-                            value={node.nodeName}
-                            validate={(v) => nameError("token", v)}
-                            onCommit={(nodeName) => updateNode(node.id, { nodeName })}
-                          />
-                          {lockMark(node.id)}
-                          <span className="tree-count">{nodeEndpoints.length}</span>
-                          <span className="tree-actions">
-                            <button
-                              className="tree-eye"
-                              aria-label={strings.panels.deleteNode}
-                              title={strings.panels.deleteNode}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                deleteElements([node.id]);
-                              }}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </span>
-                          <button
-                            className="tree-eye"
-                            aria-label="Toggle visibility"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onToggleHidden(node.id);
-                            }}
-                          >
-                            {hiddenIds.has(node.id) ? (
-                              <EyeOff size={13} />
-                            ) : (
-                              <Eye size={13} />
-                            )}
-                          </button>
-                        </div>
-
-                      </li>
-                    );
-                  })}
-
-                  {group.id && (
-                    <li
-                      className="text-[13px] py-1 px-1 rounded"
-                      style={{ color: "var(--text-muted)", border: "1px dashed var(--border)" }}
-                      onDragOver={(event) => event.preventDefault()}
-                      onDrop={(event) => dropNodes(event, group.id)}
-                    >
-                      Drop a node here to move it into {group.label}
-                    </li>
-                  )}
-                </ul>
-              )}
-            </li>
+            <Group
+              key={key}
+              id={group.id ?? key}
+              label={group.label}
+              dropTarget={group.id}
+              {...(group.id
+                ? {
+                    onAdd: () => {
+                      const id = addNode({
+                        packageId: group.id,
+                        nodeName: nextName(
+                          "new_node",
+                          new Set(doc.nodes.map((n) => n.nodeName)),
+                        ),
+                      });
+                      useUiStore.getState().requestRename(id);
+                    },
+                    onRenameGroup: (name: string) => updatePackage(group.id!, { name }),
+                    onDeleteGroup: () => deleteElements([group.id!]),
+                  }
+                : {})}
+              rows={members.map((node) => ({
+                id: node.id,
+                name: node.nodeName,
+                icon: null,
+                draggable: true,
+                count: doc.endpoints.filter((e) => e.nodeId === node.id && matches(e)).length,
+                validate: (v: string) => nameError("token", v),
+                commit: (nodeName: string) => updateNode(node.id, { nodeName }),
+              }))}
+            />
           );
         })}
 
-        {flatSection(
-          "__devices",
-          strings.panels.devices,
-          doc.devices.map((device) => {
-            const category = deviceCategoryOf(device.category);
-            const Icon = category.icon;
-            return {
-              id: device.id,
-              name: device.name,
-              typeLabel: category.label,
-              icon: <Icon size={13} style={{ color: cssColor(category.color) }} />,
-              commit: (name: string) => updateDevice(device.id, { name }),
-            };
-          }),
+        {doc.devices.length > 0 && (
+          <Group
+            id="__devices"
+            label={strings.panels.devices}
+            onDeleteGroup={() => deleteElements(doc.devices.map((d) => d.id))}
+            rows={doc.devices.map((device) => {
+              const category = deviceCategoryOf(device.category);
+              const Icon = category.icon;
+              return {
+                id: device.id,
+                name: device.name,
+                typeLabel: category.label,
+                icon: <Icon size={13} style={{ color: cssColor(category.color) }} />,
+                commit: (name: string) => updateDevice(device.id, { name }),
+              };
+            })}
+          />
         )}
 
-        {flatSection(
-          "__files",
-          strings.panels.files,
-          doc.files.map((file) => {
-            const type = fileTypeOf(file.fileType);
-            const Icon = type.icon;
-            return {
-              id: file.id,
-              name: file.name,
-              typeLabel: type.label,
-              icon: <Icon size={13} style={{ color: cssColor(file.visual.color) }} />,
-              commit: (name: string) => updateFile(file.id, { name }),
-            };
-          }),
+        {doc.files.length > 0 && (
+          <Group
+            id="__files"
+            label={strings.panels.files}
+            onDeleteGroup={() => deleteElements(doc.files.map((f) => f.id))}
+            rows={doc.files.map((file) => {
+              const type = fileTypeOf(file.fileType);
+              const Icon = type.icon;
+              return {
+                id: file.id,
+                name: file.name,
+                typeLabel: type.label,
+                icon: <Icon size={13} style={{ color: cssColor(file.visual.color) }} />,
+                commit: (name: string) => updateFile(file.id, { name }),
+              };
+            })}
+          />
         )}
       </ul>
     </div>
