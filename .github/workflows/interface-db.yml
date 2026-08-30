@@ -1,0 +1,53 @@
+name: Rebuild interface database
+
+on:
+  schedule:
+    - cron: "0 3 1 * *"
+  workflow_dispatch:
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [humble, jazzy, rolling]
+    container:
+      image: ros:${{ matrix.distro }}-ros-core
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install interface packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ros-${{ matrix.distro }}-common-interfaces \
+            ros-${{ matrix.distro }}-nav2-msgs \
+            ros-${{ matrix.distro }}-control-msgs \
+            ros-${{ matrix.distro }}-moveit-msgs \
+            ros-${{ matrix.distro }}-vision-msgs \
+            ros-${{ matrix.distro }}-ackermann-msgs \
+            ros-${{ matrix.distro }}-gazebo-msgs \
+            ros-${{ matrix.distro }}-pcl-msgs \
+            ros-${{ matrix.distro }}-map-msgs
+
+      - name: Build database
+        run: python3 tools/build-interface-db.py --distro ${{ matrix.distro }}
+
+      - name: Report size
+        run: |
+          gzip -c src/data/interfaces.${{ matrix.distro }}.json \
+            | wc -c \
+            | awk '{printf "gzipped: %.1f KB\n", $1/1024}'
+
+      - name: Open a PR when the content actually changed
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: interface-db/${{ matrix.distro }}
+          title: "chore(interfaces): refresh ${{ matrix.distro }} database"
+          commit-message: "chore(interfaces): refresh ${{ matrix.distro }} database"
+          body: |
+            Regenerated from `ros:${{ matrix.distro }}-ros-core`.
+            `sourceHash` covers entries only, so a rebuild with no content
+            change produces no diff and this PR does not open.
+          add-paths: src/data/interfaces.${{ matrix.distro }}.json

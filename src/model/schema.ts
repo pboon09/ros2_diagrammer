@@ -1,0 +1,252 @@
+import { z } from "zod";
+import type { DiagramDocument } from "./types.js";
+
+const vec2 = z.object({ x: z.number(), y: z.number() });
+const size = z.object({ width: z.number(), height: z.number() });
+
+const endpointRole = z.enum([
+  "publisher",
+  "subscriber",
+  "serviceServer",
+  "serviceClient",
+  "actionServer",
+  "actionClient",
+]);
+
+const sectionVisibility = z.enum(["auto", "always", "never"]);
+const edgeShape = z.enum(["straight", "step", "smoothstep", "bezier"]);
+const handleSide = z.enum(["auto", "left", "right", "top", "bottom"]);
+
+const edgeVisual = z
+  .object({
+    shape: edgeShape.optional(),
+    color: z.string().optional(),
+    strokeWidth: z.number().optional(),
+    dashed: z.boolean().optional(),
+    arrowStart: z.boolean().optional(),
+    arrowEnd: z.boolean().optional(),
+    waypoints: z.array(vec2).optional(),
+    sourceHandle: handleSide.optional(),
+    targetHandle: handleSide.optional(),
+    label: z.string().nullable().optional(),
+    labelPosition: z.number().optional(),
+    hidden: z.boolean().optional(),
+  })
+  .strict();
+
+const interfaceBlock = z.object({
+  fields: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      type: z.string(),
+      array: z.object({
+        mode: z.enum(["none", "unbounded", "fixed", "bounded"]),
+        size: z.number().optional(),
+      }),
+      defaultValue: z.string().nullable(),
+      comment: z.string(),
+    }),
+  ),
+  constants: z.array(
+    z.object({
+      id: z.string(),
+      type: z.string(),
+      name: z.string(),
+      value: z.string(),
+    }),
+  ),
+});
+
+export const diagramDocumentSchema = z.object({
+  $schema: z.string().optional(),
+  formatVersion: z.literal(1),
+  document: z.object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string(),
+    rosDistro: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    appVersion: z.string(),
+  }),
+  settings: z.object({
+    theme: z.enum(["light", "dark", "system"]),
+    topicNameDisplay: z.enum(["resolved", "relative"]),
+    showInterfacePackagePrefix: z.boolean(),
+    autoConnectRequiresTypeMatch: z.boolean(),
+    defaultEdgeShape: edgeShape,
+    snapToGrid: z.boolean(),
+    gridSize: z.number(),
+    enabledInterfacePackages: z.array(z.string()),
+    validationsEnabled: z.record(z.boolean()),
+  }),
+  packages: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      kind: z.enum(["pkg", "interface"]),
+      description: z.string(),
+      namespace: z.string(),
+      buildType: z.enum(["ament_cmake", "ament_python"]),
+      maintainer: z.object({ name: z.string(), email: z.string() }),
+      license: z.string(),
+      version: z.string(),
+      visual: z.object({
+        showFrame: z.boolean(),
+        position: vec2,
+        size,
+        color: z.string(),
+      }),
+    }),
+  ),
+  nodes: z.array(
+    z.object({
+      id: z.string(),
+      packageId: z.string().nullable(),
+      executable: z.string(),
+      nodeName: z.string(),
+      namespaceOverride: z.string().nullable(),
+      description: z.string(),
+      language: z.enum(["python", "cpp", "both"]),
+      parameters: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          type: z.string(),
+          defaultValue: z.string().nullable(),
+          description: z.string(),
+        }),
+      ),
+      visual: z.object({
+        position: vec2,
+        width: z.number(),
+        accentColor: z.string().nullable(),
+        sectionVisibility: z.record(sectionVisibility),
+        collapsed: z.boolean(),
+      }),
+    }),
+  ),
+  endpoints: z.array(
+    z.object({
+      id: z.string(),
+      nodeId: z.string(),
+      role: endpointRole,
+      name: z.string(),
+      nameScope: z.enum(["relative", "absolute", "private"]),
+      interface: z.string(),
+      note: z.string(),
+    }),
+  ),
+  devices: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      category: z.string(),
+      description: z.string(),
+      imageAssetId: z.string().nullable(),
+      visual: z.object({
+        position: vec2,
+        size,
+        showLabel: z.boolean(),
+        labelPosition: z.enum(["below", "above", "inside"]),
+        frameStyle: z.enum(["none", "solid", "dashed"]),
+      }),
+    }),
+  ),
+  files: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      fileType: z.string(),
+      description: z.string(),
+      visual: z.object({
+        position: vec2,
+        size,
+        color: z.string(),
+        borderStyle: z.enum(["solid", "dashed"]),
+      }),
+    }),
+  ),
+  annotations: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(["text", "image", "frame"]),
+      text: z.string(),
+      imageAssetId: z.string().nullable(),
+      visual: z.object({
+        position: vec2,
+        size,
+        fontSize: z.number(),
+        fontWeight: z.number(),
+        color: z.string(),
+        align: z.enum(["left", "center", "right"]),
+        fill: z.string(),
+        borderColor: z.string(),
+        borderStyle: z.enum(["none", "solid", "dashed"]),
+        borderRadius: z.number(),
+        rotation: z.number(),
+        zIndex: z.number(),
+      }),
+    }),
+  ),
+  connections: z.array(
+    z.object({
+      id: z.string(),
+      sourceElementId: z.string(),
+      targetElementId: z.string(),
+      communication: z.enum(["topic", "service", "action", "physical"]),
+      label: z.string().nullable(),
+      visual: edgeVisual,
+    }),
+  ),
+  edgeOverrides: z.record(edgeVisual),
+  customInterfaces: z.array(
+    z.object({
+      id: z.string(),
+      packageId: z.string(),
+      kind: z.enum(["msg", "srv", "action"]),
+      name: z.string(),
+      blocks: z.record(interfaceBlock),
+    }),
+  ),
+  assets: z.record(
+    z.object({
+      mimeType: z.string(),
+      dataUrl: z.string(),
+      fileName: z.string(),
+      byteSize: z.number(),
+    }),
+  ),
+});
+
+export interface ReadFailure {
+  path: string;
+  message: string;
+}
+
+/** Parses and validates. Returns actionable paths, never a stack trace. */
+export function readDocument(
+  json: string,
+): { ok: true; document: DiagramDocument } | { ok: false; errors: ReadFailure[] } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch (error) {
+    return {
+      ok: false,
+      errors: [{ path: "(file)", message: (error as Error).message }],
+    };
+  }
+  const parsed = diagramDocumentSchema.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      errors: parsed.error.issues.map((issue) => ({
+        path: issue.path.join(".") || "(root)",
+        message: issue.message,
+      })),
+    };
+  }
+  return { ok: true, document: parsed.data as DiagramDocument };
+}

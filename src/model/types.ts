@@ -1,0 +1,252 @@
+export type EndpointRole =
+  | "publisher"
+  | "subscriber"
+  | "serviceServer"
+  | "serviceClient"
+  | "actionServer"
+  | "actionClient";
+
+export const ENDPOINT_ROLES: readonly EndpointRole[] = [
+  "publisher",
+  "subscriber",
+  "serviceServer",
+  "serviceClient",
+  "actionServer",
+  "actionClient",
+];
+
+export type NameScope = "relative" | "absolute" | "private";
+export type SectionVisibility = "auto" | "always" | "never";
+export type CommunicationKind = "topic" | "service" | "action" | "physical";
+export type EdgeShape = "straight" | "step" | "smoothstep" | "bezier";
+export type HandleSide = "auto" | "left" | "right" | "top" | "bottom";
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+export interface Size {
+  width: number;
+  height: number;
+}
+
+export interface Endpoint {
+  id: string;
+  nodeId: string;
+  role: EndpointRole;
+  /** Stored without a leading slash unless nameScope is "absolute". */
+  name: string;
+  nameScope: NameScope;
+  interface: string;
+  note: string;
+}
+
+export interface Parameter {
+  id: string;
+  name: string;
+  type: string;
+  defaultValue: string | null;
+  description: string;
+}
+
+export type SectionKey = EndpointRole | "parameters";
+
+export interface RosNode {
+  id: string;
+  packageId: string | null;
+  executable: string;
+  nodeName: string;
+  /** null = inherit the package namespace; "" = explicitly root. */
+  namespaceOverride: string | null;
+  description: string;
+  language: "python" | "cpp" | "both";
+  parameters: Parameter[];
+  visual: {
+    position: Vec2;
+    width: number;
+    accentColor: string | null;
+    sectionVisibility: Partial<Record<SectionKey, SectionVisibility>>;
+    collapsed: boolean;
+  };
+}
+
+export interface Package {
+  id: string;
+  name: string;
+  kind: "pkg" | "interface";
+  description: string;
+  namespace: string;
+  buildType: "ament_cmake" | "ament_python";
+  maintainer: { name: string; email: string };
+  license: string;
+  version: string;
+  visual: {
+    showFrame: boolean;
+    position: Vec2;
+    size: Size;
+    color: string;
+  };
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  imageAssetId: string | null;
+  visual: {
+    position: Vec2;
+    size: Size;
+    showLabel: boolean;
+    labelPosition: "below" | "above" | "inside";
+    frameStyle: "none" | "solid" | "dashed";
+  };
+}
+
+export interface DiagramFile {
+  id: string;
+  name: string;
+  fileType: string;
+  description: string;
+  visual: {
+    position: Vec2;
+    size: Size;
+    color: string;
+    borderStyle: "solid" | "dashed";
+  };
+}
+
+export interface Annotation {
+  id: string;
+  kind: "text" | "image" | "frame";
+  text: string;
+  imageAssetId: string | null;
+  visual: {
+    position: Vec2;
+    size: Size;
+    fontSize: number;
+    fontWeight: number;
+    color: string;
+    align: "left" | "center" | "right";
+    fill: string;
+    borderColor: string;
+    borderStyle: "none" | "solid" | "dashed";
+    borderRadius: number;
+    rotation: number;
+    zIndex: number;
+  };
+}
+
+/** A manual edge. Derived edges are computed and never stored. */
+export interface ManualConnection {
+  id: string;
+  sourceElementId: string;
+  targetElementId: string;
+  communication: CommunicationKind;
+  label: string | null;
+  visual: EdgeVisual;
+}
+
+export interface EdgeVisual {
+  shape?: EdgeShape;
+  color?: string;
+  strokeWidth?: number;
+  dashed?: boolean;
+  arrowStart?: boolean;
+  arrowEnd?: boolean;
+  waypoints?: Vec2[];
+  sourceHandle?: HandleSide;
+  targetHandle?: HandleSide;
+  label?: string | null;
+  labelPosition?: number;
+  hidden?: boolean;
+}
+
+/** Key format: `${sourceEndpointId}->${targetEndpointId}`. */
+export type EdgeOverrides = Record<string, EdgeVisual>;
+
+export interface InterfaceField {
+  id: string;
+  name: string;
+  type: string;
+  array: { mode: "none" | "unbounded" | "fixed" | "bounded"; size?: number };
+  defaultValue: string | null;
+  comment: string;
+}
+
+export interface InterfaceConstant {
+  id: string;
+  type: string;
+  name: string;
+  value: string;
+}
+
+export interface InterfaceBlock {
+  fields: InterfaceField[];
+  constants: InterfaceConstant[];
+}
+
+export type BlockKey =
+  | "message"
+  | "request"
+  | "response"
+  | "goal"
+  | "result"
+  | "feedback";
+
+export interface CustomInterface {
+  id: string;
+  packageId: string;
+  kind: "msg" | "srv" | "action";
+  name: string;
+  blocks: Partial<Record<BlockKey, InterfaceBlock>>;
+}
+
+export interface Settings {
+  theme: "light" | "dark" | "system";
+  topicNameDisplay: "resolved" | "relative";
+  showInterfacePackagePrefix: boolean;
+  autoConnectRequiresTypeMatch: boolean;
+  defaultEdgeShape: EdgeShape;
+  snapToGrid: boolean;
+  gridSize: number;
+  enabledInterfacePackages: string[];
+  validationsEnabled: Record<string, boolean>;
+}
+
+export interface DocumentMeta {
+  id: string;
+  name: string;
+  description: string;
+  rosDistro: string;
+  createdAt: string;
+  updatedAt: string;
+  appVersion: string;
+}
+
+export interface DiagramDocument {
+  formatVersion: 1;
+  document: DocumentMeta;
+  settings: Settings;
+  packages: Package[];
+  nodes: RosNode[];
+  /** Flat table. Array position is the ordering; same-node entries stay contiguous. */
+  endpoints: Endpoint[];
+  devices: Device[];
+  files: DiagramFile[];
+  annotations: Annotation[];
+  connections: ManualConnection[];
+  edgeOverrides: EdgeOverrides;
+  customInterfaces: CustomInterface[];
+  assets: Record<string, AssetRecord>;
+}
+
+export interface AssetRecord {
+  mimeType: string;
+  dataUrl: string;
+  fileName: string;
+  byteSize: number;
+}
+
+export const overrideKey = (sourceEndpointId: string, targetEndpointId: string) =>
+  `${sourceEndpointId}->${targetEndpointId}`;

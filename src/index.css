@@ -1,0 +1,467 @@
+@import "tailwindcss";
+
+@import "@fontsource-variable/josefin-sans";
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/rubik";
+@import "@fontsource/ubuntu-mono/400.css";
+@import "@fontsource/ubuntu-mono/700.css";
+
+@theme {
+  --font-display: "Josefin Sans Variable", system-ui, sans-serif;
+  --font-sans: "DM Sans Variable", system-ui, sans-serif;
+  --font-mono: "Ubuntu Mono", ui-monospace, monospace;
+  --font-brand: "Rubik Variable", system-ui, sans-serif;
+}
+
+:root {
+  --brand-50: #fff3ec;
+  --brand-100: #ffe1d1;
+  --brand-200: #ffc1a3;
+  --brand-300: #ff9a6b;
+  --brand-400: #ff7a3d;
+  --brand-500: #fd5e02;
+  --brand-600: #e14e00;
+  --brand-700: #b83e00;
+  --brand-800: #8c2f00;
+  --brand-900: #5e2000;
+
+  --bg: #ffffff;
+  --bg-canvas: #faf9f7;
+  --dot: #e4e1dc;
+  --surface: #ffffff;
+  --surface-2: #f5f3f0;
+  --border: #e3e0db;
+  --border-strong: #c9c5be;
+  --text: #1c2026;
+  --text-muted: #58606c;
+  --accent: #fd5e02;
+
+  --publisher: #0f7a57;
+  --subscriber: #0e6e8c;
+  --serviceServer: #1d5aa0;
+  --serviceClient: #5b4bc4;
+  --actionServer: #b05814;
+  --actionClient: #9a3b6b;
+  --error: #c0392b;
+  --warning: #b47500;
+}
+
+/* Mid-slate dark theme: lifted well off black so it reads as a surface, not a void. */
+[data-theme="dark"] {
+  --bg: #1a1f2b;
+  --bg-canvas: #151a24;
+  --dot: #2e394b;
+  --surface: #212836;
+  --surface-2: #2a3242;
+  --border: #354054;
+  --border-strong: #4b5872;
+  --text: #e9edf4;
+  --text-muted: #a3b0c4;
+  --accent: #ff8a4c;
+
+  --publisher: #3fd9a4;
+  --subscriber: #4fc9ec;
+  --serviceServer: #6fa8e8;
+  --serviceClient: #a79bf5;
+  --actionServer: #f0a055;
+  --actionClient: #ee93c0;
+  --error: #ff7b6b;
+  --warning: #f5c453;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv05", "ss01", "tnum";
+}
+
+.mono {
+  font-family: var(--font-mono);
+  /* Ubuntu Mono runs small next to DM Sans; nudge it back to matching size. */
+  font-size: 1.06em;
+}
+.display {
+  font-family: var(--font-display);
+}
+.brand {
+  font-family: var(--font-brand);
+}
+
+/* Node card: 1px outline, no shadow, matching the printed TikZ look. */
+.node-card {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  transition: box-shadow 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+.node-card:hover,
+.node-card.is-selected {
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+}
+.node-card.is-selected {
+  border-color: var(--accent);
+}
+
+.card-section {
+  border-top: 1px solid var(--border);
+  padding: 8px 12px;
+}
+.section-heading {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.endpoint-row {
+  font-size: 11px;
+  line-height: 18px;
+}
+.endpoint-row.is-mismatch {
+  text-decoration: underline wavy var(--error);
+  text-underline-offset: 3px;
+}
+
+.panel {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.inset {
+  background: var(--surface-2);
+}
+
+.btn {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  background: var(--surface);
+  color: var(--text);
+}
+.btn:hover {
+  background: var(--surface-2);
+}
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.btn-primary:hover {
+  filter: brightness(1.05);
+  background: var(--accent);
+}
+
+.field {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 3px 6px;
+  font-size: 12px;
+  width: 100%;
+}
+.field:focus-visible,
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.react-flow__edge.is-hidden {
+  display: none;
+}
+.react-flow__attribution {
+  display: none;
+}
+
+/* ---------- landing and loading chrome ---------- */
+
+.landing-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--dot) 1px, transparent 1px),
+    linear-gradient(90deg, var(--dot) 1px, transparent 1px);
+  background-size: 34px 34px;
+  opacity: 0.5;
+  mask-image: radial-gradient(ellipse 90% 70% at 55% 40%, #000 20%, transparent 78%);
+}
+
+/* ---------- background scene: drifting brand glow ---------- */
+
+.scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.scene-glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(113px);
+  opacity: 0.75;
+}
+
+.scene-glow-1 {
+  width: 44vw;
+  height: 44vw;
+  top: -12%;
+  right: -6%;
+  background: color-mix(in srgb, var(--brand-500) 30%, transparent);
+  animation: glow-drift-a 30s ease-in-out infinite;
+}
+
+.scene-glow-2 {
+  width: 38vw;
+  height: 38vw;
+  bottom: -14%;
+  left: -8%;
+  background: color-mix(in srgb, var(--subscriber) 26%, transparent);
+  animation: glow-drift-b 38s ease-in-out infinite;
+}
+
+@keyframes glow-drift-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-5vw, 6vh, 0) scale(1.12);
+  }
+}
+
+@keyframes glow-drift-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.05);
+  }
+  50% {
+    transform: translate3d(7vw, -6vh, 0) scale(0.92);
+  }
+}
+
+.gear-spin {
+  animation: gear-rotate linear infinite;
+  transform-box: view-box;
+}
+.gear-spin-reverse {
+  animation: gear-rotate-reverse linear infinite;
+  transform-box: view-box;
+}
+
+@keyframes gear-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes gear-rotate-reverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--publisher);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--publisher) 60%, transparent);
+  animation: pulse 2.2s ease-out infinite;
+}
+
+@keyframes pulse {
+  70% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* Accent stroke under the last word of the headline. */
+.headline-underline {
+  white-space: nowrap;
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--brand-500) 34%, transparent),
+    color-mix(in srgb, var(--brand-500) 34%, transparent)
+  );
+  background-size: 100% 0.26em;
+  background-position: 0 88%;
+  background-repeat: no-repeat;
+}
+
+.canvas-frame {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-canvas);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 40px 70px -40px rgb(0 0 0 / 0.35);
+  overflow: hidden;
+}
+
+.canvas-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.window-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.canvas-body {
+  padding: 18px;
+  background-image: radial-gradient(circle at 1.2px 1.2px, var(--dot) 1.2px, transparent 0);
+  background-size: 22px 22px;
+}
+
+.sketch-card {
+  filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.1));
+}
+
+.progress {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brand-700), var(--brand-500));
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.btn-hero {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 13px 24px;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 8px;
+  border: 1px solid var(--brand-600);
+  background: var(--brand-500);
+  color: #fff;
+  box-shadow: 0 6px 16px -6px rgb(253 94 2 / 0.55);
+  cursor: pointer;
+}
+.btn-hero:hover {
+  background: var(--brand-600);
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.theme-toggle:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-500) 14%, transparent);
+}
+
+/*
+ * Bare image: no frame, no rounding, no shadow.
+ * The source PNG carries 13.9% empty space above the mark and 21.9% below, so
+ * the clip removes it and the negative margins pull the layout box in to match.
+ * Vertical margin percentages resolve against the container's width, hence the
+ * 0.558 aspect factor (1536 / 2752).
+ */
+.logo-mark {
+  display: block;
+  width: min(100%, 620px);
+  height: auto;
+  margin-inline: auto;
+  clip-path: inset(13.9% 0 21.9% 0);
+  margin-top: -7.8%;
+  margin-bottom: -8.5%;
+  cursor: pointer;
+}
+
+.site-footer {
+  border-top: 1px solid var(--border);
+  padding: 18px 24px 22px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.footer-link {
+  color: inherit;
+  font: inherit;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  transition:
+    color 120ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+.footer-link:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.feature-card {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 16px;
+  transition: border-color 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+.feature-card:hover {
+  border-color: var(--border-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+  .live-dot {
+    animation: none;
+  }
+}
