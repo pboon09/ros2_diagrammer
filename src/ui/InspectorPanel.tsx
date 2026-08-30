@@ -35,9 +35,7 @@ export function InspectorPanel({ database }: { database: InterfaceDatabase | nul
         right: 0,
         bottom: 32,
         width,
-        // Nine 28px buttons plus dividers need 258px. A 16px gutter leaves 248
-        // at the narrowest width, so the gutter tightens there and nowhere else.
-        ["--gutter" as string]: width < 320 ? "8px" : "16px",
+        maxWidth: "min(100vw - 48px, 45vw)",
         borderTopWidth: 0,
         borderBottomWidth: 0,
         borderRightWidth: 0,

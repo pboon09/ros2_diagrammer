@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { Canvas } from "../flow/Canvas.tsx";
 import { strings } from "../i18n/strings.js";
-import type { DiagramDocument, EndpointRole, Vec2 } from "../model/types.js";
+import type { DiagramDocument, EdgeVisual, EndpointRole, Vec2 } from "../model/types.js";
 import { useProblems } from "../panels/Problems.tsx";
 import { saveNow, transaction, useDocumentStore } from "../store/documentStore.js";
 import { countBySeverity } from "../validate.js";
@@ -51,7 +51,7 @@ import {
   loadInterfaceDatabase,
   type InterfaceDatabase,
 } from "./interfaceRegistry.js";
-import { documentToMarkdown, importDocumentJson } from "./io.js";
+import { exportDocumentMarkdown, importDocumentJson } from "./io.js";
 import { LeftDrawer } from "./LeftDrawer.tsx";
 import {
   copyElements,
@@ -111,8 +111,8 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
   const addEndpoint = useDocumentStore((s) => s.addEndpoint);
   const updateNode = useDocumentStore((s) => s.updateNode);
   const updateAnnotation = useDocumentStore((s) => s.updateAnnotation);
-  const setEdgeOverride = useDocumentStore((s) => s.setEdgeOverride);
-  const clearEdgeOverride = useDocumentStore((s) => s.clearEdgeOverride);
+  const updateConnection = useDocumentStore((s) => s.updateConnection);
+  const deleteConnections = useDocumentStore((s) => s.deleteConnections);
   const mergeDocumentAction = useDocumentStore((s) => s.mergeDocument);
   const temporal = useDocumentStore.temporal;
 
@@ -556,19 +556,23 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
     }
 
     const key = contextMenu.target.id;
-    const manual = doc.connections.find((c) => c.id === key);
+    // Every edge is drawn now, so every edge is deletable and editable.
+    const patchEdge = (id: string, next: Partial<EdgeVisual>) => {
+      const existing = doc.connections.find((c) => c.id === id);
+      if (existing) updateConnection(id, { visual: { ...existing.visual, ...next } });
+    };
     return [
       ...(["straight", "step", "smoothstep", "bezier"] as const).map((shape) => ({
         id: `shape-${shape}`,
         label: `${strings.editor.shape} ${shape}`,
         icon: <Route size={ICON} />,
-        onSelect: () => setEdgeOverride(key, { shape }),
+        onSelect: () => patchEdge(key, { shape }),
       })),
       { id: "s4", label: "", separator: true },
       ...EDGE_COLORS.map((color) => ({
         id: `color-${color.value}`,
         label: color.label,
-        onSelect: () => setEdgeOverride(key, { color: color.value }),
+        onSelect: () => patchEdge(key, { color: color.value }),
       })),
       { id: "s5", label: "", separator: true },
       {
@@ -576,29 +580,28 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
         label: strings.editor.addWaypoint,
         icon: <Plus size={ICON} />,
         onSelect: () => {
-          const existing = doc.edgeOverrides[key]?.waypoints ?? [];
-          setEdgeOverride(key, { waypoints: [...existing, at] });
+          const existing =
+            doc.connections.find((c) => c.id === key)?.visual.waypoints ?? [];
+          patchEdge(key, { waypoints: [...existing, at] });
         },
       },
       {
         id: "reset",
         label: strings.editor.resetRouting,
         icon: <Route size={ICON} />,
-        onSelect: () => clearEdgeOverride(key),
+        onSelect: () => patchEdge(key, { waypoints: [] }),
       },
       {
         id: "hideEdge",
         label: strings.editor.hide,
         icon: <EyeOff size={ICON} />,
-        onSelect: () => setEdgeOverride(key, { hidden: true }),
+        onSelect: () => patchEdge(key, { hidden: true }),
       },
       {
         id: "deleteEdge",
         label: strings.editor.delete,
         icon: <Trash2 size={ICON} />,
-        disabled: !manual,
-        title: manual ? undefined : strings.editor.derivedEdgeHint,
-        onSelect: () => manual && deleteElements([key]),
+        onSelect: () => deleteConnections([key]),
       },
     ];
   }, [
@@ -617,8 +620,8 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
     onAddEndpoint,
     updateNode,
     updateAnnotation,
-    setEdgeOverride,
-    clearEdgeOverride,
+    updateConnection,
+    deleteConnections,
     deleteElements,
     setSelection,
     toggleHidden,
@@ -678,13 +681,7 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
         }
         onExportJson={() => setShowJsonExport(true)}
         onExportPng={() => setShowExport(true)}
-        onCopyForAi={() => {
-          const markdown = documentToMarkdown(doc, problems);
-          void navigator.clipboard
-            .writeText(markdown)
-            .then(() => setToast(strings.editor.copiedForAi(markdown.length)))
-            .catch(() => setToast(strings.editor.copyFailed));
-        }}
+        onExportMarkdown={() => exportDocumentMarkdown(doc)}
       />
 
       <ToolRail />

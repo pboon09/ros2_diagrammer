@@ -141,6 +141,69 @@ export function TextStyleToolbar({
 }
 
 /**
+ * Font size, colour and both alignment axes — the text controls a device and a
+ * file share. Deliberately without bold, italic and underline: those belong to
+ * text annotations only.
+ */
+export function TextControls({
+  fontSize,
+  onFontSize,
+  color,
+  onColor,
+  horizontal,
+  onHorizontal,
+  vertical,
+  onVertical,
+}: {
+  fontSize: number;
+  onFontSize: (next: number) => void;
+  color: string;
+  onColor: (next: string) => void;
+  horizontal: "left" | "center" | "right";
+  onHorizontal: (next: "left" | "center" | "right") => void;
+  vertical: "top" | "middle" | "bottom";
+  onVertical: (next: "top" | "middle" | "bottom") => void;
+}) {
+  return (
+    <div className="insp-field">
+      <span className="panel-heading">{strings.panels.textStyle}</span>
+      <div className="insp-row mb-2">
+        <label className="insp-value" style={{ color: "var(--text-muted)" }}>
+          {strings.panels.fontSize}
+        </label>
+        <input
+          className="field"
+          type="number"
+          min={8}
+          max={72}
+          step={1}
+          aria-label={strings.panels.fontSize}
+          value={fontSize}
+          onChange={(event) => onFontSize(Number(event.target.value) || 13)}
+        />
+      </div>
+      <div className="toolbar-row mb-2">
+        <ColorPicker value={color} onChange={onColor} />
+      </div>
+      <div className="toolbar-row">
+        <IconGroup<"left" | "center" | "right">
+          label={strings.panels.align}
+          value={horizontal}
+          onChange={onHorizontal}
+          options={HORIZONTAL_OPTIONS}
+        />
+        <IconGroup<"top" | "middle" | "bottom">
+          label={strings.editor.align}
+          value={vertical}
+          onChange={onVertical}
+          options={VERTICAL_OPTIONS}
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
  * The one styling section shared by shape frames, arrows, files and devices, so
  * the four cannot drift apart.
  */

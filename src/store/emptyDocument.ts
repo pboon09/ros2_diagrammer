@@ -47,7 +47,6 @@ export function emptyDocument(name = "Untitled diagram"): DiagramDocument {
     files: [],
     annotations: [],
     connections: [],
-    edgeOverrides: {},
     customInterfaces: [],
     assets: {},
   };

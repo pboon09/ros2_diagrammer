@@ -110,15 +110,6 @@ export function mergeDocuments(
     conn.targetElementId = mapped(conn.targetElementId) as string;
   }
 
-  const edgeOverrides: EdgeOverrides = { ...base.edgeOverrides };
-  for (const [key, visual] of Object.entries(incoming.edgeOverrides)) {
-    const [source, target] = key.split("->");
-    if (!source || !target) continue;
-    const nextSource = idMap.get(source);
-    const nextTarget = idMap.get(target);
-    if (!nextSource || !nextTarget) continue;
-    edgeOverrides[overrideKey(nextSource, nextTarget)] = visual;
-  }
 
   return {
     ...base,
@@ -130,7 +121,6 @@ export function mergeDocuments(
     annotations: [...base.annotations, ...annotations],
     connections: [...base.connections, ...connections],
     customInterfaces: [...base.customInterfaces, ...customInterfaces],
-    edgeOverrides,
     assets: { ...base.assets, ...incoming.assets },
   };
 }

@@ -12,6 +12,7 @@ export function InlineEdit({
   style,
   title,
   elementId,
+  validate,
 }: {
   value: string;
   onCommit: (next: string) => void;
@@ -19,6 +20,8 @@ export function InlineEdit({
   style?: React.CSSProperties;
   title?: string;
   elementId?: string;
+  /** Returns why the draft is refused, or null to allow it. */
+  validate?: (next: string) => string | null;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -55,26 +58,36 @@ export function InlineEdit({
     );
   }
 
+  const error = validate ? validate(draft) : null;
+
   const commit = () => {
+    // A refused name keeps the caret in the field, so nothing invalid is stored.
+    if (error) {
+      input.current?.focus();
+      return;
+    }
     setEditing(false);
     const next = draft.trim();
     if (next && next !== value) onCommit(next);
   };
 
   return (
-    <input
-      ref={input}
-      autoFocus
-      className={`field nodrag ${className ?? ""}`}
-      style={{ ...style, height: 24, padding: "0 4px" }}
-      value={draft}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === "Enter") commit();
-        else if (event.key === "Escape") setEditing(false);
-      }}
-    />
+    <span className="inline-edit">
+      <input
+        ref={input}
+        autoFocus
+        className={`field nodrag ${error ? "is-invalid " : ""}${className ?? ""}`}
+        style={{ ...style, height: 24, padding: "0 4px" }}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Enter") commit();
+          else if (event.key === "Escape") setEditing(false);
+        }}
+      />
+      {error && <span className="field-error">{error}</span>}
+    </span>
   );
 }

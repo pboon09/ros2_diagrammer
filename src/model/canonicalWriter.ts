@@ -66,18 +66,7 @@ export function orderEndpoints(doc: DiagramDocument): Endpoint[] {
 }
 
 /** Drops override entries whose endpoints no longer exist. Export path only. */
-export function pruneOrphanOverrides(doc: DiagramDocument) {
-  const live = new Set(doc.endpoints.map((e) => e.id));
-  const kept: Record<string, unknown> = {};
-  for (const [key, visual] of Object.entries(doc.edgeOverrides)) {
-    const [source, target] = key.split("->");
-    if (source && target && live.has(source) && live.has(target)) {
-      kept[key] = orderedEdgeVisual(visual);
-    }
-  }
-  return kept as DiagramDocument["edgeOverrides"];
-}
-
+export 
 function canonicalShape(doc: DiagramDocument) {
   return {
     $schema: "https://ros2diagrammer.app/schema/v1.json",
@@ -165,7 +154,6 @@ function canonicalShape(doc: DiagramDocument) {
       ]),
       visual: orderedEdgeVisual(c.visual),
     })),
-    edgeOverrides: sortedRecord(pruneOrphanOverrides(doc)),
     customInterfaces: doc.customInterfaces.map((ci) =>
       pick(ci, ["id", "packageId", "kind", "name", "blocks"]),
     ),

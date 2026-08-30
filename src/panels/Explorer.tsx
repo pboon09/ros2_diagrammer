@@ -1,12 +1,24 @@
-import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Eye, EyeOff, FolderPlus, Plus, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  FolderPlus,
+  Lock,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { strings } from "../i18n/strings.js";
-import type { Endpoint, EndpointRole } from "../model/types.js";
-import { useDocumentStore } from "../store/documentStore.js";
+import type { Endpoint } from "../model/types.js";
+import { transaction, useDocumentStore } from "../store/documentStore.js";
 import { InlineEdit } from "../flow/InlineEdit.tsx";
 import { useUiStore } from "../ui/uiStore.js";
 import { nextName } from "../ui/clipboard.js";
 import { Button, Tooltip } from "../ui/primitives.tsx";
+import { deviceCategoryOf, fileTypeOf } from "../ui/elementKinds.js";
+import { cssColor } from "../ui/ColorPicker.tsx";
+import { nameError } from "../validate.js";
 
 export interface ExplorerProps {
   hiddenIds: Set<string>;
@@ -25,10 +37,13 @@ export function Explorer({
   const setSelection = useDocumentStore((s) => s.setSelection);
   const updateNode = useDocumentStore((s) => s.updateNode);
   const updatePackage = useDocumentStore((s) => s.updatePackage);
+  const updateDevice = useDocumentStore((s) => s.updateDevice);
+  const updateFile = useDocumentStore((s) => s.updateFile);
   const addPackage = useDocumentStore((s) => s.addPackage);
   const addNode = useDocumentStore((s) => s.addNode);
   const deleteElements = useDocumentStore((s) => s.deleteElements);
   const selection = useDocumentStore((s) => s.selection);
+  const locked = useUiStore((s) => s.locked);
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -40,10 +55,26 @@ export function Explorer({
       return next;
     });
 
-  const packagesById = useMemo(
-    () => new Map(doc.packages.map((p) => [p.id, p])),
-    [doc.packages],
-  );
+  const anchor = useRef<string | null>(null);
+
+  /** Shift takes a range, Ctrl/Cmd toggles one, a plain click replaces. */
+  const pick = (id: string, event: React.MouseEvent) => {
+    if (event.shiftKey && anchor.current && order.includes(anchor.current)) {
+      const from = order.indexOf(anchor.current);
+      const to = order.indexOf(id);
+      const [lo, hi] = from < to ? [from, to] : [to, from];
+      setSelection(order.slice(lo, hi + 1));
+      return;
+    }
+    anchor.current = id;
+    if (event.ctrlKey || event.metaKey) {
+      setSelection(
+        selection.includes(id) ? selection.filter((s) => s !== id) : [...selection, id],
+      );
+    } else {
+      setSelection([id]);
+    }
+  };
 
   const matches = (endpoint: Endpoint) => {
     if (!query.trim()) return true;
@@ -53,6 +84,8 @@ export function Explorer({
       endpoint.interface.toLowerCase().includes(q)
     );
   };
+  const nameMatches = (name: string) =>
+    !query.trim() || name.toLowerCase().includes(query.trim().toLowerCase());
 
   const groups = useMemo(() => {
     const buckets: { id: string | null; label: string }[] = doc.packages.map((p) => ({
@@ -65,6 +98,126 @@ export function Explorer({
     }
     return buckets;
   }, [doc.packages, doc.nodes]);
+
+  /**
+   * Row ids in the order they are drawn, so Shift takes the range the eye sees:
+   * each package then its nodes, then the devices, then the files.
+   */
+  const order = useMemo(() => {
+    const ids: string[] = [];
+    for (const group of groups) {
+      if (group.id) ids.push(group.id);
+      for (const node of doc.nodes.filter((n) => n.packageId === group.id)) ids.push(node.id);
+    }
+    for (const device of doc.devices) ids.push(device.id);
+    for (const file of doc.files) ids.push(file.id);
+    return ids;
+  }, [groups, doc.nodes, doc.devices, doc.files]);
+
+  const lockMark = (id: string) => (
+    <span className="tree-lock" aria-hidden={!locked.includes(id)}>
+      {locked.includes(id) ? <Lock size={11} /> : null}
+    </span>
+  );
+
+  /** Dropping a selection moves every picked node at once, as one undo step. */
+  const dropNodes = (event: React.DragEvent, packageId: string | null) => {
+    const payload = event.dataTransfer.getData("text/node-id");
+    if (!payload) return;
+    const ids = payload.split(",").filter(Boolean);
+    transaction(() => {
+      for (const nodeId of ids) updateNode(nodeId, { packageId });
+    });
+  };
+
+  const startNodeDrag = (event: React.DragEvent, nodeId: string) => {
+    const ids = selection.includes(nodeId)
+      ? selection.filter((id) => doc.nodes.some((n) => n.id === id))
+      : [nodeId];
+    event.dataTransfer.setData("text/node-id", ids.join(","));
+  };
+
+  const flatSection = (
+    key: string,
+    label: string,
+    rows: {
+      id: string;
+      name: string;
+      typeLabel: string;
+      icon: React.ReactNode;
+      commit: (next: string) => void;
+    }[],
+  ) => {
+    const visible = rows.filter((r) => nameMatches(r.name));
+    if (rows.length === 0) return null;
+    const isCollapsed = collapsed.has(key);
+    return (
+      <li key={key} role="treeitem" aria-expanded={!isCollapsed}>
+        <div className="tree-row" style={{ "--depth": 0 } as React.CSSProperties}>
+          <button
+            className="tree-chevron nodrag"
+            aria-label={isCollapsed ? "Expand" : "Collapse"}
+            onClick={() => toggleCollapse(key)}
+          >
+            {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+          </button>
+          <span className="tree-name" style={{ color: "var(--text-muted)" }}>
+            {label}
+          </span>
+          <span className="tree-count">{rows.length}</span>
+          <span className="tree-actions" />
+          <span className="tree-eye" />
+        </div>
+        {!isCollapsed && (
+          <ul>
+            {visible.map((row) => (
+              <li key={row.id} role="treeitem">
+                <div
+                  className={`tree-row tree-row-typed${selection.includes(row.id) ? " is-selected" : ""}`}
+                  style={{ "--depth": 1 } as React.CSSProperties}
+                  onClick={(event) => pick(row.id, event)}
+                >
+                  <span className="tree-chevron">{row.icon}</span>
+                  <span className="tree-type">{row.typeLabel}</span>
+                  <InlineEdit
+                    className="tree-name"
+                    elementId={row.id}
+                    value={row.name}
+                    onCommit={row.commit}
+                  />
+                  {lockMark(row.id)}
+                  <span className="tree-count" />
+                  <span className="tree-actions">
+                    <button
+                      className="tree-eye"
+                      aria-label={strings.editor.delete}
+                      title={strings.editor.delete}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        deleteElements([row.id]);
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </span>
+                  <button
+                    className="tree-eye"
+                    aria-label="Toggle visibility"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onToggleHidden(row.id);
+                    }}
+                  >
+                    {hiddenIds.has(row.id) ? <EyeOff size={13} /> : <Eye size={13} />}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </li>
+    );
+  };
 
   return (
     <div className="flex flex-col h-full">
@@ -123,6 +276,9 @@ export function Explorer({
               <div
                 className={`tree-row${group.id && selection.includes(group.id) ? " is-selected" : ""}`}
                 style={{ "--depth": 0 } as React.CSSProperties}
+                onClick={(event) => group.id && pick(group.id, event)}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => dropNodes(event, group.id)}
               >
                 <button
                   className="tree-chevron nodrag"
@@ -136,6 +292,7 @@ export function Explorer({
                     className="tree-name"
                     elementId={group.id}
                     value={group.label}
+                    validate={(v) => nameError("token", v)}
                     onCommit={(name) => updatePackage(group.id!, { name })}
                   />
                 ) : (
@@ -143,6 +300,7 @@ export function Explorer({
                     {group.label}
                   </span>
                 )}
+                {group.id ? lockMark(group.id) : <span className="tree-lock" />}
                 <span className="tree-count">{members.length}</span>
                 {!group.id && <span className="tree-actions" />}
                 {group.id && (
@@ -198,25 +356,26 @@ export function Explorer({
                     const nodeEndpoints = doc.endpoints.filter(
                       (e) => e.nodeId === node.id && matches(e),
                     );
-                    if (query.trim() && nodeEndpoints.length === 0) return null;
+                    if (query.trim() && nodeEndpoints.length === 0 && !nameMatches(node.nodeName))
+                      return null;
                     return (
                       <li key={node.id} role="treeitem">
                         <div
                           className={`tree-row${selection.includes(node.id) ? " is-selected" : ""}`}
                           style={{ "--depth": 1 } as React.CSSProperties}
                           draggable
-                          onDragStart={(event) =>
-                            event.dataTransfer.setData("text/node-id", node.id)
-                          }
-                          onClick={() => setSelection([node.id])}
+                          onDragStart={(event) => startNodeDrag(event, node.id)}
+                          onClick={(event) => pick(node.id, event)}
                         >
                           <span className="tree-chevron" />
                           <InlineEdit
                             className="tree-name"
                             elementId={node.id}
                             value={node.nodeName}
+                            validate={(v) => nameError("token", v)}
                             onCommit={(nodeName) => updateNode(node.id, { nodeName })}
                           />
+                          {lockMark(node.id)}
                           <span className="tree-count">{nodeEndpoints.length}</span>
                           <span className="tree-actions">
                             <button
@@ -256,10 +415,7 @@ export function Explorer({
                       className="text-[13px] py-1 px-1 rounded"
                       style={{ color: "var(--text-muted)", border: "1px dashed var(--border)" }}
                       onDragOver={(event) => event.preventDefault()}
-                      onDrop={(event) => {
-                        const nodeId = event.dataTransfer.getData("text/node-id");
-                        if (nodeId) updateNode(nodeId, { packageId: group.id });
-                      }}
+                      onDrop={(event) => dropNodes(event, group.id)}
                     >
                       Drop a node here to move it into {group.label}
                     </li>
@@ -269,6 +425,38 @@ export function Explorer({
             </li>
           );
         })}
+
+        {flatSection(
+          "__devices",
+          strings.panels.devices,
+          doc.devices.map((device) => {
+            const category = deviceCategoryOf(device.category);
+            const Icon = category.icon;
+            return {
+              id: device.id,
+              name: device.name,
+              typeLabel: category.label,
+              icon: <Icon size={13} style={{ color: cssColor(category.color) }} />,
+              commit: (name: string) => updateDevice(device.id, { name }),
+            };
+          }),
+        )}
+
+        {flatSection(
+          "__files",
+          strings.panels.files,
+          doc.files.map((file) => {
+            const type = fileTypeOf(file.fileType);
+            const Icon = type.icon;
+            return {
+              id: file.id,
+              name: file.name,
+              typeLabel: type.label,
+              icon: <Icon size={13} style={{ color: cssColor(file.visual.color) }} />,
+              commit: (name: string) => updateFile(file.id, { name }),
+            };
+          }),
+        )}
       </ul>
     </div>
   );

@@ -115,7 +115,7 @@ export function InterfacePicker({
                 <button
                   role="option"
                   aria-selected={index === active}
-                  className="menu-item mono"
+                  className="menu-item mono iface-row"
                   title={full}
                   style={{
                     background: index === active ? "var(--surface-2)" : "transparent",
@@ -124,13 +124,8 @@ export function InterfacePicker({
                   onMouseEnter={() => setActive(index)}
                   onClick={() => onPick(full)}
                 >
-                  <span className="insp-value">{entry.name}</span>
-                  <span
-                    className="insp-value"
-                    style={{ marginLeft: "auto", color: "var(--text-muted)", fontSize: 12 }}
-                  >
-                    {entry.package}
-                  </span>
+                  <span className="iface-name">{entry.name}</span>
+                  <span className="iface-pkg">{entry.package}</span>
                 </button>
               </li>
             );

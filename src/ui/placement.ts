@@ -16,7 +16,7 @@ const deviceDefaults = {
   size: { width: 140, height: 140 },
   showLabel: true,
   labelPosition: "below" as const,
-  frameStyle: "none" as const,
+  frameStyle: "solid" as const,
 };
 const fileDefaults = {
   position: { x: 0, y: 0 },

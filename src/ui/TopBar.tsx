@@ -4,6 +4,7 @@ import {
   Bot,
   ChevronDown,
   FileDown,
+  FileText,
   FileUp,
   Home,
   ImageDown,
@@ -25,7 +26,7 @@ export function TopBar({
   onImport,
   onExportJson,
   onExportPng,
-  onCopyForAi,
+  onExportMarkdown,
 }: {
   errors: number;
   warnings: number;
@@ -34,7 +35,7 @@ export function TopBar({
   onImport: (file: File) => void;
   onExportJson: () => void;
   onExportPng: () => void;
-  onCopyForAi: () => void;
+  onExportMarkdown: () => void;
 }) {
   const name = useDocumentStore((s) => s.doc.document.name);
   const setDocumentMeta = useDocumentStore((s) => s.setDocumentMeta);
@@ -185,14 +186,14 @@ export function TopBar({
               <button
                 className="menu-item"
                 onClick={() => {
-                  onCopyForAi();
+                  onExportMarkdown();
                   setExportOpen(false);
                 }}
               >
                 <span className="menu-icon">
-                  <Bot size={14} />
+                  <FileText size={14} />
                 </span>
-                {strings.editor.copyForAi}
+                {strings.editor.exportMarkdown}
               </button>
             </div>
           )}

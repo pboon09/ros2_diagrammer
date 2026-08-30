@@ -63,6 +63,8 @@ function DiagramEdgeImpl(props: EdgeProps) {
   const data = props.data as DiagramEdgeData | undefined;
   const visual = data?.visual ?? {};
   const shape: EdgeShape = visual.shape ?? "smoothstep";
+  // Zero means no line at all, the same way it means no border on a shape.
+  const width = visual.strokeWidth ?? 1.5;
   const stored = visual.waypoints ?? [];
   // The dragged point follows the pointer; the rest come from the store.
   const waypoints = dragged
@@ -75,10 +77,22 @@ function DiagramEdgeImpl(props: EdgeProps) {
     { x: props.targetX, y: props.targetY },
   ];
 
+  // An element wired to itself would otherwise be a zero-length line, so it
+  // arcs out to one side and back.
+  const isLoop = props.source === props.target && waypoints.length === 0;
   const segments: string[] = [];
   let labelX = 0;
   let labelY = 0;
-  for (let i = 0; i < points.length - 1; i += 1) {
+  if (isLoop) {
+    const r = 42;
+    const { x, y } = points[0]!;
+    segments.push(
+      `M ${x} ${y} C ${x + r} ${y - r}, ${x + r} ${y + r}, ${props.targetX} ${props.targetY}`,
+    );
+    labelX = x + r * 0.75;
+    labelY = y;
+  }
+  for (let i = 0; !isLoop && i < points.length - 1; i += 1) {
     const [path, lx, ly] = buildPath(shape, points[i]!, points[i + 1]!, props);
     segments.push(path);
     if (i === Math.floor((points.length - 1) / 2)) {
@@ -103,20 +117,12 @@ function DiagramEdgeImpl(props: EdgeProps) {
       <BaseEdge
         id={props.id}
         path={segments.join(" ")}
-        {...(visual.arrowEnd === false || !props.markerEnd
-          ? {}
-          : { markerEnd: props.markerEnd })}
-        {...(visual.arrowStart && props.markerStart
-          ? { markerStart: props.markerStart }
-          : {})}
+        {...(props.markerEnd ? { markerEnd: props.markerEnd } : {})}
+        {...(props.markerStart ? { markerStart: props.markerStart } : {})}
         style={{
           stroke: color,
-          strokeWidth: visual.strokeWidth ?? 1.5,
-          strokeDasharray: visual.dashed
-            ? (visual.strokeWidth ?? 1.5) > 2
-              ? "10 6"
-              : "6 4"
-            : undefined,
+          strokeWidth: width,
+          strokeDasharray: dashArray(visual, width),
         }}
       />
       {/* This transparent path sits over React Flow's own hit area, so it has to
@@ -189,11 +195,11 @@ function DiagramEdgeImpl(props: EdgeProps) {
               position: "absolute",
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
               background: "var(--surface)",
-              color: "var(--text-muted)",
-              border: "1px solid var(--border)",
+              color,
+              border: `1px solid ${color}`,
               borderRadius: 4,
               padding: "0 4px",
-              fontSize: 10,
+              fontSize: 12,
               pointerEvents: "none",
             }}
           >
@@ -203,6 +209,14 @@ function DiagramEdgeImpl(props: EdgeProps) {
       </EdgeLabelRenderer>
     </>
   );
+}
+
+/** solid, dashed or dotted, scaled so a thick line still reads as dashed. */
+function dashArray(visual: EdgeVisual, width: number): string | undefined {
+  const style = visual.lineStyle ?? (visual.dashed ? "dashed" : "solid");
+  if (style === "solid") return undefined;
+  if (style === "dotted") return `0.1 ${Math.max(3, width * 2.5)}`;
+  return width > 2 ? "10 6" : "6 4";
 }
 
 export const DiagramEdge = memo(DiagramEdgeImpl);

@@ -7,12 +7,23 @@ const OFFSET = 24;
  * "lidar" becomes "lidar (1)", then "lidar (2)". One rule everywhere, replacing
  * the model's _2/_3 convention for anything created inside the editor.
  */
-export function nextName(name: string, taken: ReadonlySet<string>): string {
+/**
+ * ROS names allow no spaces or parentheses, so a node or package counts up with
+ * an underscore: lidar, lidar_1, lidar_2. Devices and files are free-text
+ * labels, not ROS names, so they keep the readable " (1)" form.
+ */
+export function nextName(
+  name: string,
+  taken: ReadonlySet<string>,
+  style: "ros" | "label" = "ros",
+): string {
   if (!taken.has(name)) return name;
-  const base = name.replace(/ \(\d+\)$/, "");
+  const suffix = (index: number) => (style === "ros" ? `_${index}` : ` (${index})`);
+  const base =
+    style === "ros" ? name.replace(/_\d+$/, "") : name.replace(/ \(\d+\)$/, "");
   let index = 1;
-  while (taken.has(`${base} (${index})`)) index += 1;
-  return `${base} (${index})`;
+  while (taken.has(`${base}${suffix(index)}`)) index += 1;
+  return `${base}${suffix(index)}`;
 }
 
 interface Clip {
@@ -104,7 +115,7 @@ function insert(source: Clip, offset: Vec2): string[] {
     const deviceNames = new Set(doc.devices.map((d) => d.name));
     for (const device of source.devices) {
       const { id: _id, ...rest } = device;
-      const name = nextName(device.name, deviceNames);
+      const name = nextName(device.name, deviceNames, "label");
       deviceNames.add(name);
       created.push(
         store.addDevice({ ...rest, name }, {
@@ -116,7 +127,7 @@ function insert(source: Clip, offset: Vec2): string[] {
     const fileNames = new Set(doc.files.map((f) => f.name));
     for (const file of source.files) {
       const { id: _id, ...rest } = file;
-      const name = nextName(file.name, fileNames);
+      const name = nextName(file.name, fileNames, "label");
       fileNames.add(name);
       created.push(
         store.addFile({ ...rest, name }, {

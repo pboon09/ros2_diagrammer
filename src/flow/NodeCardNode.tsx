@@ -1,9 +1,10 @@
 import { memo, useMemo, useState } from "react";
+import { nameError } from "../validate.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import { InlineEdit } from "./InlineEdit.tsx";
 import { Handles } from "./OtherNodes.tsx";
 import { TransformOverlay } from "./TransformOverlay.tsx";
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import type { NodeProps } from "@xyflow/react";
 import { strings } from "../i18n/strings.js";
 import { resolveEndpointName } from "../model/resolve.js";
 import type { Endpoint, EndpointRole, Package, RosNode } from "../model/types.js";
@@ -15,8 +16,6 @@ export interface NodeCardData extends Record<string, unknown> {
   endpoints: Endpoint[];
   showPrefix: boolean;
   resolvedNames: boolean;
-  mismatchedEndpointIds: Set<string>;
-  unconnectedEndpointIds: Set<string>;
   onAddEndpoint: (nodeId: string, role: EndpointRole) => void;
   onSelectEndpoint: (endpointId: string) => void;
 }
@@ -30,31 +29,14 @@ function Row({
 }) {
   const resolved = resolveEndpointName(endpoint, data.node, data.pkg);
   const label = data.resolvedNames ? resolved : endpoint.name;
-  const mismatch = data.mismatchedEndpointIds.has(endpoint.id);
-  const unconnected = data.unconnectedEndpointIds.has(endpoint.id);
-  const isSource =
-    endpoint.role === "publisher" ||
-    endpoint.role === "serviceClient" ||
-    endpoint.role === "actionClient";
-
+  // Rows no longer carry handles: a card is one connectable box, wired from
+  // its four sides like every other element.
   return (
     <div
-      className={`endpoint-row mono ${mismatch ? "is-mismatch" : ""}`}
+      className="endpoint-row mono"
       onClick={() => data.onSelectEndpoint(endpoint.id)}
-      title={mismatch ? "Type does not match the other end" : endpoint.interface}
+      title={endpoint.interface}
     >
-      <Handle
-        type={isSource ? "source" : "target"}
-        position={isSource ? Position.Right : Position.Left}
-        id={endpoint.id}
-        style={{
-          background: roleColor(endpoint.role),
-          width: 7,
-          height: 7,
-          border: "none",
-          [isSource ? "right" : "left"]: -4,
-        }}
-      />
       <span className="truncate" style={{ color: "var(--text)" }} title={label}>
         {label}
       </span>
@@ -67,19 +49,6 @@ function Row({
         {shortType(endpoint.interface, data.showPrefix)}
         {endpoint.note ? ` (${endpoint.note})` : ""}
       </span>
-      {unconnected && (
-        <span
-          aria-label="No matching endpoint"
-          title="No matching endpoint"
-          style={{
-            width: 6,
-            height: 6,
-            borderRadius: 999,
-            background: "var(--warning)",
-            marginLeft: "auto",
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -168,6 +137,7 @@ function NodeCardNodeImpl({ data, selected }: NodeProps) {
             <InlineEdit
               elementId={node.id}
               value={node.nodeName}
+              validate={(v) => nameError("token", v)}
               onCommit={(nodeName) =>
                 useDocumentStore.getState().updateNode(node.id, { nodeName })
               }

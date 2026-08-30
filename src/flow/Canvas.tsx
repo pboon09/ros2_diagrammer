@@ -3,6 +3,7 @@ import {
   applyNodeChanges,
   Background,
   BackgroundVariant,
+  ConnectionMode,
   MarkerType,
   MiniMap,
   ReactFlow,
@@ -15,13 +16,13 @@ import {
   type Connection,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { computeDerivedEdges } from "../model/autoConnect.js";
-import type { Endpoint, EndpointRole, Vec2 } from "../model/types.js";
+import type { EdgeVisual, Endpoint, EndpointRole, Vec2 } from "../model/types.js";
 import { isEmptyDocument } from "../store/emptyDocument.js";
-import { useDocumentStore } from "../store/documentStore.js";
+import { transaction, useDocumentStore } from "../store/documentStore.js";
 import { duplicateElements } from "../ui/clipboard.js";
 import { placeAt } from "../ui/placement.js";
 import { useUiStore, type MenuTarget } from "../ui/uiStore.js";
+import { ConnectionPreview } from "./ConnectionPreview.tsx";
 import { DiagramEdge } from "./DiagramEdge.tsx";
 import { NodeCardNode, type NodeCardData } from "./NodeCardNode.tsx";
 import { AnnotationNode, DeviceNode, FileNode } from "./OtherNodes.tsx";
@@ -50,8 +51,8 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   const selection = useDocumentStore((s) => s.selection);
   const setSelection = useDocumentStore((s) => s.setSelection);
   const moveElements = useDocumentStore((s) => s.moveElements);
-  const setEdgeOverride = useDocumentStore((s) => s.setEdgeOverride);
-  const addManualConnection = useDocumentStore((s) => s.addManualConnection);
+  const addConnection = useDocumentStore((s) => s.addConnection);
+  const updateConnection = useDocumentStore((s) => s.updateConnection);
 
   const hiddenIds = useUiStore((s) => s.hiddenIds);
   const isolatedName = useUiStore((s) => s.isolatedName);
@@ -76,75 +77,17 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   const docRef = useRef(doc);
   docRef.current = doc;
 
-  /**
-   * computeDerivedEdges reads no position, but moveElements rebuilds every array,
-   * so keying the memo on `doc` recomputed the whole pairing on each drag stop.
-   */
-  const topologyKey = useMemo(
-    () =>
-      JSON.stringify([
-        doc.endpoints.map((e) => [e.id, e.nodeId, e.role, e.name, e.nameScope, e.interface]),
-        doc.nodes.map((n) => [n.id, n.nodeName, n.namespaceOverride, n.packageId]),
-        doc.packages.map((p) => [p.id, p.namespace]),
-        doc.settings.autoConnectRequiresTypeMatch,
-      ]),
-    [doc.endpoints, doc.nodes, doc.packages, doc.settings.autoConnectRequiresTypeMatch],
-  );
-
-  const derived = useMemo(
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- topologyKey covers every field the pairing reads
-    () => computeDerivedEdges(docRef.current),
-    [topologyKey],
-  );
-
-  // Opt-in because the check costs exactly the work the memo exists to avoid,
-  // which would poison a profiler session: open the editor with ?assert-edges.
-  if (import.meta.env.DEV && new URLSearchParams(location.search).has("assert-edges")) {
-    const fresh = computeDerivedEdges(doc).length;
-    if (fresh !== derived.length) {
-      console.error(
-        `topologyKey is missing a field: memoized ${derived.length} edges, fresh ${fresh}`,
-      );
-    }
-  }
-
-  const mismatched = useMemo(() => {
-    const ids = new Set<string>();
-    for (const edge of derived) {
-      if (!edge.typeMismatch) continue;
-      ids.add(edge.sourceEndpointId);
-      ids.add(edge.targetEndpointId);
-    }
-    return ids;
-  }, [derived]);
-
-  const connectedEndpointIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const edge of derived) {
-      ids.add(edge.sourceEndpointId);
-      ids.add(edge.targetEndpointId);
-    }
-    return ids;
-  }, [derived]);
-
-  const unconnected = useMemo(() => {
-    const ids = new Set<string>();
-    for (const endpoint of doc.endpoints) {
-      if (!connectedEndpointIds.has(endpoint.id)) ids.add(endpoint.id);
-    }
-    return ids;
-  }, [doc.endpoints, connectedEndpointIds]);
-
   const isolatedNodeIds = useMemo(() => {
     if (!isolatedName) return null;
+    // Isolation now follows drawn edges, the only edges there are.
     const ids = new Set<string>();
-    for (const edge of derived) {
-      if (edge.resolvedName !== isolatedName) continue;
-      ids.add(edge.sourceNodeId);
-      ids.add(edge.targetNodeId);
+    for (const connection of doc.connections) {
+      if (connection.label !== isolatedName) continue;
+      ids.add(connection.sourceElementId);
+      ids.add(connection.targetElementId);
     }
     return ids;
-  }, [derived, isolatedName]);
+  }, [doc.connections, isolatedName]);
 
   const packagesById = useMemo(
     () => new Map(doc.packages.map((p) => [p.id, p])),
@@ -180,8 +123,6 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
             endpoints: endpointsByNode.get(node.id) ?? [],
             showPrefix: doc.settings.showInterfacePackagePrefix,
             resolvedNames: doc.settings.topicNameDisplay === "resolved",
-            mismatchedEndpointIds: mismatched,
-            unconnectedEndpointIds: unconnected,
             onAddEndpoint,
             onSelectEndpoint,
           };
@@ -202,8 +143,6 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       selection,
       packagesById,
       endpointsByNode,
-      mismatched,
-      unconnected,
       dimmed,
       onAddEndpoint,
       onSelectEndpoint,
@@ -289,76 +228,62 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       // A manual arrow keeps its routing on the connection; only derived edges
       // use edgeOverrides, and writing there would never be read back.
       const connection = docRef.current.connections.find((c) => c.id === key);
-      if (connection) {
-        useDocumentStore
-          .getState()
-          .updateConnection(key, { visual: { ...connection.visual, waypoints } });
-        return;
-      }
-      setEdgeOverride(key, { waypoints });
+      if (!connection) return;
+      useDocumentStore
+        .getState()
+        .updateConnection(key, { visual: { ...connection.visual, waypoints } });
     },
-    [setEdgeOverride],
+    [],
   );
 
   const edges: Edge[] = useMemo(() => {
-    const visibleNode = (id: string) => !hiddenIds.has(id);
+    const marker = (which: "markerStart" | "markerEnd", visual: EdgeVisual) => {
+      const legacy = which === "markerEnd" ? visual.arrowEnd : visual.arrowStart;
+      const style =
+        (which === "markerEnd" ? visual.arrowEndStyle : visual.arrowStartStyle) ??
+        (legacy ? "filled" : "none");
+      if (style === "none") return {};
+      return {
+        [which]: {
+          type: style === "open" ? MarkerType.Arrow : MarkerType.ArrowClosed,
+          width: 16,
+          height: 16,
+          color: visual.color ?? "var(--text-muted)",
+        },
+      };
+    };
 
-    const derivedEdges: Edge[] = derived
-      .filter((edge) => visibleNode(edge.sourceNodeId) && visibleNode(edge.targetNodeId))
-      .map((edge) => {
-        const visual = doc.edgeOverrides[edge.key] ?? {};
-        const role = edge.communication === "topic" ? "publisher" : "serviceClient";
-        return {
-          id: edge.key,
-          source: edge.sourceNodeId,
-          target: edge.targetNodeId,
-          sourceHandle: edge.sourceEndpointId,
-          targetHandle: edge.targetEndpointId,
-          type: "diagram",
-          hidden: visual.hidden === true,
-          markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
-          data: {
-            visual: {
-              color: edge.typeMismatch ? "var(--error)" : roleColor(role),
-              shape: doc.settings.defaultEdgeShape,
-              ...visual,
-            },
-            // No label by default: both endpoints already name the topic.
-            label: null,
-            overrideKey: edge.key,
-            onWaypointsChange,
-          },
-        } satisfies Edge;
-      });
-
-    const manualEdges: Edge[] = doc.connections
-      .filter((c) => visibleNode(c.sourceElementId) && visibleNode(c.targetElementId))
+    const visible = (id: string) => !hiddenIds.has(id);
+    return doc.connections
+      .filter((c) => visible(c.sourceElementId) && visible(c.targetElementId))
       .map((connection) => ({
         id: connection.id,
         source: connection.sourceElementId,
         target: connection.targetElementId,
+        ...(connection.visual.sourceHandle
+          ? { sourceHandle: `${connection.visual.sourceHandle}-out` }
+          : {}),
+        ...(connection.visual.targetHandle
+          ? { targetHandle: `${connection.visual.targetHandle}-in` }
+          : {}),
         type: "diagram",
+        reconnectable: true,
+        // Markers carry the edge's own colour, so line, heads and label match.
+        ...marker("markerStart", connection.visual),
+        ...marker("markerEnd", connection.visual),
         hidden: connection.visual.hidden === true,
-        markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
         data: {
-          // A manual arrow's label is the only one that renders, so it travels
-          // with the visual the edge actually reads.
-          visual: { ...connection.visual, label: connection.label || null },
+          visual: {
+            shape: doc.settings.defaultEdgeShape,
+            ...connection.visual,
+            label: connection.label,
+          },
           label: connection.label,
           overrideKey: connection.id,
           onWaypointsChange,
         },
       }));
-
-    return [...derivedEdges, ...manualEdges];
-  }, [
-    derived,
-    doc.edgeOverrides,
-    doc.connections,
-    doc.settings.defaultEdgeShape,
-    hiddenIds,
-    onWaypointsChange,
-  ]);
+  }, [doc.connections, doc.settings.defaultEdgeShape, hiddenIds, onWaypointsChange]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => setNodes((current) => applyNodeChanges(changes, current)),
@@ -501,19 +426,52 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
     [setSelection],
   );
 
+  const side = (handle: string | null | undefined) => {
+    const match = /^([lrtb])-(in|out)$/.exec(handle ?? "");
+    return match ? ({ l: "left", r: "right", t: "top", b: "bottom" } as const)[match[1] as "l"] : undefined;
+  };
+
   const onConnect: OnConnect = useCallback(
     (connection: Connection) => {
+      // React Flow only fires this on a valid drop, so a release over empty
+      // canvas never reaches here and nothing dangling is created.
       if (!connection.source || !connection.target) return;
-      const isEndpointHandle = (handle: string | null | undefined) =>
-        !!handle && doc.endpoints.some((e) => e.id === handle);
-      // Endpoint-to-endpoint wiring is auto-connect's job; a hand-drawn edge
-      // between boxes is always a physical wire.
-      if (isEndpointHandle(connection.sourceHandle) && isEndpointHandle(connection.targetHandle)) {
-        return;
-      }
-      addManualConnection(connection.source, connection.target, "");
+      const sourceSide = side(connection.sourceHandle);
+      const targetSide = side(connection.targetHandle);
+      transaction(() =>
+        addConnection(connection.source!, connection.target!, {
+          visual: {
+            arrowEnd: true,
+            ...(sourceSide ? { sourceHandle: sourceSide } : {}),
+            ...(targetSide ? { targetHandle: targetSide } : {}),
+          },
+        }),
+      );
     },
-    [doc.endpoints, addManualConnection],
+    [addConnection],
+  );
+
+  /** Dragging either end onto another element or side rewrites the record. */
+  const onReconnect = useCallback(
+    (oldEdge: Edge, connection: Connection) => {
+      if (!connection.source || !connection.target) return;
+      const existing = docRef.current.connections.find((c) => c.id === oldEdge.id);
+      if (!existing) return;
+      const sourceSide = side(connection.sourceHandle);
+      const targetSide = side(connection.targetHandle);
+      transaction(() =>
+        updateConnection(oldEdge.id, {
+          sourceElementId: connection.source!,
+          targetElementId: connection.target!,
+          visual: {
+            ...existing.visual,
+            ...(sourceSide ? { sourceHandle: sourceSide } : {}),
+            ...(targetSide ? { targetHandle: targetSide } : {}),
+          },
+        }),
+      );
+    },
+    [updateConnection],
   );
 
   const armedTool = useUiStore((s) => s.armedTool);
@@ -634,6 +592,11 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       onNodeDrag={onNodeDrag}
       onNodeDragStop={onNodeDragStop}
       onConnect={onConnect}
+      onReconnect={onReconnect}
+      connectionMode={ConnectionMode.Loose}
+      connectionLineComponent={ConnectionPreview}
+      edgesReconnectable
+      elevateEdgesOnSelect
       onSelectionChange={onSelectionChange}
       onPaneClick={onPaneClick}
       onPointerDown={onPaneMouseDown}

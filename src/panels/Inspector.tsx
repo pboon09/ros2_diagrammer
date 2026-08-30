@@ -3,6 +3,7 @@ import { strings } from "../i18n/strings.js";
 import { resolveEndpointName } from "../model/resolve.js";
 import type {
   Annotation,
+  ArrowStyle,
   EdgeVisual,
   EdgeShape,
   EndpointRole,
@@ -13,6 +14,7 @@ import { putAsset } from "../store/db.js";
 import { ColorPicker, cssColor } from "../ui/ColorPicker.tsx";
 import {
   AppearanceSection,
+  TextControls,
   HORIZONTAL_OPTIONS,
   IconGroup,
   IconToggles,
@@ -31,6 +33,7 @@ import {
 
 import { useUiStore } from "../ui/uiStore.js";
 import { nextName } from "../ui/clipboard.js";
+import { ExistingTopics, useTopicSuggestions } from "./ExistingTopics.tsx";
 import {
   DEVICE_CATEGORIES,
   deviceCategoryOf,
@@ -43,6 +46,7 @@ import { alignElements, distributeElements } from "../ui/arrange.js";
 import { Segmented } from "../ui/primitives.tsx";
 import { InterfacePicker } from "./InterfacePicker.tsx";
 import type { InterfaceDatabase } from "../ui/interfaceRegistry.js";
+import { nameError } from "../validate.js";
 
 const SHAPES: EdgeShape[] = ["straight", "step", "smoothstep", "bezier"];
 
@@ -52,20 +56,24 @@ function Field({
   onCommit,
   mono = false,
   title,
+  validate,
 }: {
   label: string;
   value: string;
   onCommit: (next: string) => void;
   mono?: boolean;
   title?: string;
+  /** Returns why the draft is refused, or null to allow it. */
+  validate?: (next: string) => string | null;
 }) {
   const [draft, setDraft] = useState(value);
   const [editing, setEditing] = useState(false);
+  const error = editing && validate ? validate(draft) : null;
   return (
     <label className="insp-field" title={title}>
       <span className="panel-heading insp-value">{label}</span>
       <input
-        className={`field ${mono ? "mono" : ""}`}
+        className={`field ${error ? "is-invalid " : ""}${mono ? "mono" : ""}`}
         value={editing ? draft : value}
         onFocus={() => {
           setDraft(value);
@@ -73,11 +81,13 @@ function Field({
         }}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => {
+          // An invalid name is never written; the field stays red until fixed.
+          if (error) return;
           setEditing(false);
           if (draft !== value) onCommit(draft);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Enter" && !error) event.currentTarget.blur();
           if (event.key === "Escape") {
             setDraft(value);
             setEditing(false);
@@ -85,6 +95,7 @@ function Field({
           }
         }}
       />
+      {error && <span className="field-error">{error}</span>}
     </label>
   );
 }
@@ -109,6 +120,7 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const [newPackageFor, setNewPackageFor] = useState<string | null>(null);
   const [expandedEndpoint, setExpandedEndpoint] = useState<string | null>(null);
+  const suggestionsByRole = useTopicSuggestions(doc);
   const verticalAlign = useUiStore((s) => s.verticalAlign);
   const setVerticalAlign = useUiStore((s) => s.setVerticalAlign);
   const shapeStyle = useUiStore((s) => s.shapeStyle);
@@ -209,11 +221,12 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
   if (pkg) {
     return (
       <div className="insp-section">
-        <Field label="Name" value={pkg.name} mono onCommit={(name) => store.updatePackage(pkg.id, { name })} />
+        <Field label="Name" value={pkg.name} mono validate={(v) => nameError("token", v)} onCommit={(name) => store.updatePackage(pkg.id, { name })} />
         <Field
           label="Namespace"
           value={pkg.namespace}
           mono
+          validate={(v) => nameError("namespace", v)}
           onCommit={(namespace) => store.updatePackage(pkg.id, { namespace })}
         />
         <label className="insp-field">
@@ -253,13 +266,14 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
       : null;
     return (
       <div className="insp-section">
-        <Field label="Executable" value={node.executable} mono onCommit={(executable) => store.updateNode(node.id, { executable })} />
-        <Field label="Node name" value={node.nodeName} mono onCommit={(nodeName) => store.updateNode(node.id, { nodeName })} />
+        <Field label="Executable" value={node.executable} mono validate={(v) => nameError("token", v)} onCommit={(executable) => store.updateNode(node.id, { executable })} />
+        <Field label="Node name" value={node.nodeName} mono validate={(v) => nameError("token", v)} onCommit={(nodeName) => store.updateNode(node.id, { nodeName })} />
         <Field
           label="Namespace"
           title="Blank means root; leave unset to inherit from the package."
           value={node.namespaceOverride ?? ""}
           mono
+          validate={(v) => nameError("namespace", v)}
           onCommit={(value) =>
             store.updateNode(node.id, { namespaceOverride: value === "" ? null : value })
           }
@@ -387,10 +401,27 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
                       <div className="p-2">
                         <input
                           autoFocus
-                          className="field mono mb-2"
+                          className={`field mono mb-2${
+                            nameError("rosName", endpoint.name) ? " is-invalid" : ""
+                          }`}
                           value={endpoint.name}
                           onChange={(event) =>
                             store.updateEndpoint(endpoint.id, { name: event.target.value })
+                          }
+                        />
+                        {nameError("rosName", endpoint.name) && (
+                          <span className="field-error mb-2">
+                            {nameError("rosName", endpoint.name)}
+                          </span>
+                        )}
+                        <ExistingTopics
+                          suggestions={suggestionsByRole[endpoint.role] ?? []}
+                          onPick={(pick) =>
+                            store.updateEndpoint(endpoint.id, {
+                              name: pick.name,
+                              nameScope: pick.scope,
+                              interface: pick.interfaceType,
+                            })
                           }
                         />
                         <div className="insp-row mb-2">
@@ -404,8 +435,8 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
                               })
                             }
                           >
-                            <option value="relative">relative</option>
-                            <option value="absolute">absolute</option>
+                            <option value="relative">{strings.panels.relative}</option>
+                            <option value="absolute">{strings.panels.absolute}</option>
                           </select>
                           <button
                             className="btn mono text-left"
@@ -453,77 +484,40 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
     );
   }
 
-  if (device) {
-    const category = deviceCategoryOf(device.category);
-    const CategoryIcon = category.icon;
-    return (
-      <div className="insp-section">
-        <div className="insp-field">
-          <span className="panel-heading">{strings.panels.category}</span>
-          <div className="insp-row">
-            <span
-              className="btn btn-auto"
-              style={{ color: cssColor(category.color), pointerEvents: "none" }}
-            >
-              <CategoryIcon size={16} />
-            </span>
-            <select
-              className="field"
-              value={device.category}
-              onChange={(event) =>
-                store.updateDevice(device.id, { category: event.target.value })
-              }
-            >
-              {DEVICE_CATEGORIES.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <Field
-          label={strings.panels.model}
-          value={device.name}
-          onCommit={(name) => store.updateDevice(device.id, { name })}
-        />
-        <AppearanceSection
-          strokeWidth={shapeStyle[device.id]?.strokeWidth ?? 1}
-          onStrokeWidth={(strokeWidth) => setShapeStyle(device.id, { strokeWidth })}
-          lineStyle={
-            shapeStyle[device.id]?.lineStyle ??
-            (device.visual.frameStyle === "dashed" ? "dashed" : "solid")
-          }
-          onLineStyle={(lineStyle) => {
-            setShapeStyle(device.id, { lineStyle });
-            store.updateDevice(device.id, {
-              visual: {
-                ...device.visual,
-                frameStyle: lineStyle === "dashed" ? "dashed" : "solid",
-              },
-            });
-          }}
-        />
-        {lockRow}
-        <button className="btn" onClick={() => store.deleteElements([device.id])}>Delete device</button>
-      </div>
-    );
-  }
+  if (device || file) {
+    // One branch for both: only the icon set, the type list and the update
+    // action differ, so a device and a file cannot drift apart again.
+    const target = device ?? file!;
+    const options = device ? DEVICE_CATEGORIES : FILE_TYPES;
+    const typeValue = device ? device.category : file!.fileType;
+    const meta = device ? deviceCategoryOf(typeValue) : fileTypeOf(typeValue);
+    const TypeIcon = meta.icon;
+    const style = shapeStyle[target.id];
+    const update = (patch: Record<string, unknown>) =>
+      device
+        ? store.updateDevice(device.id, patch)
+        : store.updateFile(file!.id, patch);
+    const borderStyle = device
+      ? device.visual.frameStyle === "dashed"
+        ? "dashed"
+        : "solid"
+      : file!.visual.borderStyle === "dashed"
+        ? "dashed"
+        : "solid";
 
-  if (file) {
-    const type = fileTypeOf(file.fileType);
-    const TypeIcon = type.icon;
     return (
       <div className="insp-section">
         <Field
           label="Name"
-          value={file.name}
-          mono
+          value={target.name}
+          mono={!device}
           onCommit={(name) =>
-            store.updateFile(file.id, {
-              name: withSuffix(name, file.fileType),
-              fileType: inferFileType(withSuffix(name, file.fileType)),
-            })
+            device
+              ? update({ name })
+              : update({
+                  name: withSuffix(name, file!.fileType),
+                  fileType: inferFileType(withSuffix(name, file!.fileType)),
+                })
           }
         />
         <div className="insp-field">
@@ -531,24 +525,26 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
           <div className="insp-row">
             <span
               className="btn btn-auto"
-              style={{ color: cssColor(type.color), pointerEvents: "none" }}
+              style={{ color: cssColor(meta.color), pointerEvents: "none" }}
             >
               <TypeIcon size={16} />
             </span>
             <select
               className="field"
-              value={file.fileType}
+              value={typeValue}
               onChange={(event) => {
                 const next = event.target.value;
-                // Choosing a type renames the file to carry its suffix.
-                store.updateFile(file.id, {
-                  fileType: next,
-                  name: withSuffix(file.name, next),
-                  visual: { ...file.visual, color: fileTypeOf(next).color },
-                });
+                if (device) update({ category: next });
+                else
+                  update({
+                    fileType: next,
+                    // Choosing a type renames the file to carry its suffix.
+                    name: withSuffix(file!.name, next),
+                    visual: { ...file!.visual, color: fileTypeOf(next).color },
+                  });
               }}
             >
-              {FILE_TYPES.map((option) => (
+              {options.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
@@ -556,25 +552,32 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
             </select>
           </div>
         </div>
+        <TextControls
+          fontSize={style?.fontSize ?? 13}
+          onFontSize={(fontSize) => setShapeStyle(target.id, { fontSize })}
+          color={style?.textColor ?? "token:text"}
+          onColor={(textColor) => setShapeStyle(target.id, { textColor })}
+          horizontal={style?.textAlign ?? "center"}
+          onHorizontal={(textAlign) => setShapeStyle(target.id, { textAlign })}
+          vertical={verticalAlign[target.id] ?? "middle"}
+          onVertical={(value) => setVerticalAlign(target.id, value)}
+        />
         <AppearanceSection
-          strokeWidth={shapeStyle[file.id]?.strokeWidth ?? 1}
-          onStrokeWidth={(strokeWidth) => setShapeStyle(file.id, { strokeWidth })}
-          lineStyle={
-            shapeStyle[file.id]?.lineStyle ??
-            (file.visual.borderStyle === "dashed" ? "dashed" : "solid")
-          }
+          strokeWidth={style?.strokeWidth ?? 1}
+          onStrokeWidth={(strokeWidth) => setShapeStyle(target.id, { strokeWidth })}
+          lineStyle={style?.lineStyle ?? borderStyle}
           onLineStyle={(lineStyle) => {
-            setShapeStyle(file.id, { lineStyle });
-            store.updateFile(file.id, {
-              visual: {
-                ...file.visual,
-                borderStyle: lineStyle === "dashed" ? "dashed" : "solid",
-              },
-            });
+            setShapeStyle(target.id, { lineStyle });
+            const solidOrDashed = lineStyle === "dashed" ? "dashed" : "solid";
+            if (device)
+              update({ visual: { ...device.visual, frameStyle: solidOrDashed } });
+            else update({ visual: { ...file!.visual, borderStyle: solidOrDashed } });
           }}
         />
         {lockRow}
-        <button className="btn" onClick={() => store.deleteElements([file.id])}>Delete file</button>
+        <button className="btn" onClick={() => store.deleteElements([target.id])}>
+          {device ? "Delete device" : "Delete file"}
+        </button>
       </div>
     );
   }
@@ -664,34 +667,6 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
         )}
 
         {annotation.kind === "frame" && (
-          <div className="insp-field">
-            <span className="panel-heading">{strings.panels.label}</span>
-            <input
-              className="field mb-2"
-              value={annotation.text}
-              placeholder={strings.panels.frameLabel}
-              onChange={(event) =>
-                store.updateAnnotation(annotation.id, { text: event.target.value })
-              }
-            />
-            <div className="toolbar-row">
-              <IconGroup<"left" | "center" | "right">
-                label={strings.editor.alignLeft}
-                value={annotation.visual.align}
-                onChange={(align) => patchVisual({ align })}
-                options={HORIZONTAL_OPTIONS}
-              />
-              <IconGroup<"top" | "middle" | "bottom">
-                label={strings.editor.alignTop}
-                value={verticalAlign[annotation.id] ?? "top"}
-                onChange={(value) => setVerticalAlign(annotation.id, value)}
-                options={VERTICAL_OPTIONS}
-              />
-            </div>
-          </div>
-        )}
-
-        {annotation.kind === "frame" && (
           <AppearanceSection
             color={annotation.visual.borderColor}
             onColor={(borderColor) => patchVisual({ borderColor })}
@@ -732,50 +707,43 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
 
 function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape[] }) {
   const doc = useDocumentStore((s) => s.doc);
-  const setEdgeOverride = useDocumentStore((s) => s.setEdgeOverride);
-  const clearEdgeOverride = useDocumentStore((s) => s.clearEdgeOverride);
+  const deleteConnections = useDocumentStore((s) => s.deleteConnections);
   const connection = doc.connections.find((c) => c.id === edgeKey);
-  const visual = connection ? connection.visual : doc.edgeOverrides[edgeKey];
-  // A manual arrow keeps its style on the connection; a derived edge on the override.
-  const patch = (next: EdgeVisual) => {
-    if (connection) {
-      useDocumentStore
-        .getState()
-        .updateConnection(connection.id, { visual: { ...connection.visual, ...next } });
-    } else {
-      setEdgeOverride(edgeKey, next);
-    }
-  };
 
-  if (!connection && !edgeKey.includes("->")) {
-    return (
-      <p style={{ color: "var(--text-muted)" }}>
-        {strings.panels.noSelection}
-      </p>
-    );
+  if (!connection) {
+    return <p style={{ color: "var(--text-muted)" }}>{strings.panels.noSelection}</p>;
   }
+
+  const visual = connection.visual;
+  const patch = (next: EdgeVisual) =>
+    useDocumentStore
+      .getState()
+      .updateConnection(connection.id, { visual: { ...connection.visual, ...next } });
+
+  const arrowOptions: { value: ArrowStyle; label: string }[] = [
+    { value: "none", label: strings.panels.arrowNone },
+    { value: "open", label: strings.panels.arrowOpen },
+    { value: "filled", label: strings.panels.arrowFilled },
+  ];
+  const arrowValue = (which: "start" | "end"): ArrowStyle =>
+    (which === "end" ? visual.arrowEndStyle : visual.arrowStartStyle) ??
+    ((which === "end" ? visual.arrowEnd : visual.arrowStart) ? "filled" : "none");
 
   return (
     <div className="insp-section">
-      <div className="mono insp-value mb-2" style={{ color: "var(--text-muted)" }}>
-        {connection ? connection.label || strings.panels.arrow : edgeKey}
-      </div>
-
-      {connection && (
-        <Field
-          label={strings.panels.label}
-          value={connection.label ?? ""}
-          onCommit={(label) =>
-            useDocumentStore.getState().updateConnection(connection.id, { label })
-          }
-        />
-      )}
+      <Field
+        label={strings.panels.label}
+        value={connection.label ?? ""}
+        onCommit={(label) =>
+          useDocumentStore.getState().updateConnection(connection.id, { label })
+        }
+      />
 
       <label className="insp-field">
         <span className="panel-heading">Shape</span>
         <select
           className="field"
-          value={visual?.shape ?? doc.settings.defaultEdgeShape}
+          value={visual.shape ?? doc.settings.defaultEdgeShape}
           onChange={(event) => patch({ shape: event.target.value as EdgeShape })}
         >
           {shapes.map((shape) => (
@@ -788,48 +756,55 @@ function EdgeInspector({ edgeKey, shapes }: { edgeKey: string; shapes: EdgeShape
 
       <div className="insp-field">
         <span className="panel-heading">{strings.panels.arrowheads}</span>
-        <div className="toolbar-row mt-1">
-          <IconToggles
-            label={strings.panels.arrowheads}
-            options={[
-              {
-                id: "start",
-                icon: ArrowLeft,
-                label: strings.panels.arrowStart,
-                active: visual?.arrowStart ?? false,
-                onToggle: () => patch({ arrowStart: !(visual?.arrowStart ?? false) }),
-              },
-              {
-                id: "end",
-                icon: ArrowRight,
-                label: strings.panels.arrowEnd,
-                active: visual?.arrowEnd ?? true,
-                onToggle: () => patch({ arrowEnd: !(visual?.arrowEnd ?? true) }),
-              },
-            ]}
-          />
+        <div className="insp-row">
+          <select
+            className="field"
+            aria-label={strings.panels.arrowStart}
+            value={arrowValue("start")}
+            onChange={(event) =>
+              patch({ arrowStartStyle: event.target.value as ArrowStyle })
+            }
+          >
+            {arrowOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {`${strings.panels.arrowStartShort} ${option.label}`}
+              </option>
+            ))}
+          </select>
+          <select
+            className="field"
+            aria-label={strings.panels.arrowEnd}
+            value={arrowValue("end")}
+            onChange={(event) => patch({ arrowEndStyle: event.target.value as ArrowStyle })}
+          >
+            {arrowOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {`${strings.panels.arrowEndShort} ${option.label}`}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
       <AppearanceSection
-        color={visual?.color ?? "token:text-muted"}
+        color={visual.color ?? "token:text-muted"}
         onColor={(color) => patch({ color })}
-        strokeWidth={visual?.strokeWidth ?? 1.5}
+        strokeWidth={visual.strokeWidth ?? 1.5}
         onStrokeWidth={(strokeWidth) => patch({ strokeWidth })}
-        lineStyle={visual?.dashed ? "dashed" : "solid"}
-        onLineStyle={(lineStyle) => patch({ dashed: lineStyle !== "solid" })}
+        lineStyle={visual.lineStyle ?? (visual.dashed ? "dashed" : "solid")}
+        onLineStyle={(lineStyle) => patch({ lineStyle })}
       />
 
       <label className="flex items-center gap-2 mb-3">
         <input
           type="checkbox"
-          checked={visual?.hidden ?? false}
-          onChange={(event) => setEdgeOverride(edgeKey, { hidden: event.target.checked })}
+          checked={visual.hidden ?? false}
+          onChange={(event) => patch({ hidden: event.target.checked })}
         />
         Hide connection
       </label>
-      <button className="btn" onClick={() => clearEdgeOverride(edgeKey)}>
-        Reset to default
+      <button className="btn" onClick={() => deleteConnections([connection.id])}>
+        {strings.editor.delete}
       </button>
     </div>
   );

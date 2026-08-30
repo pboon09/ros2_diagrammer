@@ -7,6 +7,8 @@ import { useDocumentStore } from "../store/documentStore.js";
 import { InlineEdit } from "./InlineEdit.tsx";
 import { TransformOverlay } from "./TransformOverlay.tsx";
 import { cssColor } from "../ui/ColorPicker.tsx";
+import { deviceCategoryOf, fileTypeOf } from "../ui/elementKinds.js";
+import { TypedShape } from "./TypedShape.tsx";
 import { useUiStore } from "../ui/uiStore.js";
 
 /**
@@ -20,6 +22,10 @@ const SIDES = [
   { position: Position.Left, id: "l" },
 ] as const;
 
+/**
+ * Four sides on every element. In loose connection mode either handle of a
+ * side can start or finish a drag, so a line goes any direction from any side.
+ */
 export function Handles() {
   return (
     <>
@@ -49,13 +55,12 @@ export function Handles() {
 function useShapeStyle(id: string, fallbackStyle: "none" | "solid" | "dashed") {
   const entry = useUiStore((s) => s.shapeStyle[id]);
   const lineStyle = entry?.lineStyle ?? (fallbackStyle === "dashed" ? "dashed" : "solid");
+  // Width 0 means no border everywhere: shapes, frames and edges alike.
+  const width = entry?.strokeWidth ?? (fallbackStyle === "none" ? 0 : 1);
   return {
-    width: entry?.strokeWidth ?? 1,
+    width,
     lineStyle,
-    css:
-      fallbackStyle === "none"
-        ? "none"
-        : `${entry?.strokeWidth ?? 1}px ${lineStyle === "dotted" ? "dotted" : lineStyle}`,
+    css: width === 0 ? "none" : `${width}px ${lineStyle === "dotted" ? "dotted" : lineStyle}`,
   };
 }
 
@@ -101,64 +106,32 @@ function useAssetUrl(assetId: string | null) {
 export const DeviceNode = memo(({ data, selected }: NodeProps) => {
   const device = (data as { device: Device }).device;
   const url = useAssetUrl(device.imageAssetId);
-  const { frameStyle, showLabel, labelPosition } = device.visual;
   const live = useTransformPreview(device.visual.size);
-  const deviceStyle = useShapeStyle(device.id, device.visual.frameStyle);
-  const size = live.size;
-  const label = showLabel ? (
-    <InlineEdit
-      className="text-[13px] text-center"
-      style={{ color: "var(--text-muted)" }}
-      elementId={device.id}
-      value={device.name}
-      onCommit={(name) => useDocumentStore.getState().updateDevice(device.id, { name })}
-    />
-  ) : null;
-
+  const category = deviceCategoryOf(device.category);
   return (
-    <div style={{ width: size.width }}>
-      <TransformOverlay
-        elementId={device.id}
+    <div style={{ width: live.size.width }}>
+      <TypedShape
         selected={!!selected}
-        minWidth={48}
-        minHeight={48}
-        keepAspectRatio
-        onPreview={live.onPreview}
-        onResizeEnd={(size) =>
-          useDocumentStore
-            .getState()
-            .updateDevice(device.id, { visual: { ...device.visual, size } })
-        }
-      />
-      {labelPosition === "above" && label}
-      <div
-        className="flex items-center justify-center"
-        style={{
-          width: size.width,
-          height: size.height,
-          border:
-            frameStyle === "none"
-              ? "none"
-              : `${deviceStyle.css} var(--border-strong)`,
-          borderRadius: 6,
-          outline: selected ? "2px solid var(--accent)" : "none",
-          background: url ? "transparent" : "var(--surface-2)",
+        live={live}
+        spec={{
+          id: device.id,
+          icon: category.icon,
+          typeLabel: category.label,
+          color: category.color,
+          text: device.name,
+          size: live.size,
+          borderStyle: device.visual.frameStyle,
+          imageUrl: url,
+          minWidth: 96,
+          minHeight: 72,
+          onRename: (name) =>
+            useDocumentStore.getState().updateDevice(device.id, { name }),
+          onResizeEnd: (size) =>
+            useDocumentStore
+              .getState()
+              .updateDevice(device.id, { visual: { ...device.visual, size } }),
         }}
-      >
-        {url ? (
-          <img
-            src={url}
-            alt={device.name}
-            style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
-          />
-        ) : (
-          <span className="text-[13px]" style={{ color: "var(--text-muted)" }}>
-            {device.category}
-          </span>
-        )}
-        {labelPosition === "inside" && label}
-      </div>
-      {labelPosition === "below" && label}
+      />
       <Handles />
     </div>
   );
@@ -167,43 +140,27 @@ export const DeviceNode = memo(({ data, selected }: NodeProps) => {
 export const FileNode = memo(({ data, selected }: NodeProps) => {
   const file = (data as { file: DiagramFile }).file;
   const live = useTransformPreview(file.visual.size);
-  const fileStyle = useShapeStyle(file.id, file.visual.borderStyle);
+  const type = fileTypeOf(file.fileType);
   return (
-    <div
-      className="px-2 py-1.5 flex flex-col items-center justify-center"
-      style={{
-        width: live.size.width,
-        height: live.size.height,
-        border: `${fileStyle.css} ${cssColor(file.visual.color)}`,
-        borderRadius: 6,
-        background: "var(--surface)",
-        outline: selected ? "2px solid var(--accent)" : "none",
-      }}
-    >
-      <TransformOverlay
-        elementId={file.id}
+    <div style={{ width: live.size.width }}>
+      <TypedShape
         selected={!!selected}
-        minWidth={120}
-        minHeight={48}
-        onPreview={live.onPreview}
-        onResizeEnd={(size) =>
-          useDocumentStore.getState().updateFile(file.id, { visual: { ...file.visual, size } })
-        }
+        live={live}
+        spec={{
+          id: file.id,
+          icon: type.icon,
+          typeLabel: type.label,
+          color: file.visual.color,
+          text: file.name,
+          size: live.size,
+          borderStyle: file.visual.borderStyle,
+          minWidth: 120,
+          minHeight: 72,
+          onRename: (name) => useDocumentStore.getState().updateFile(file.id, { name }),
+          onResizeEnd: (size) =>
+            useDocumentStore.getState().updateFile(file.id, { visual: { ...file.visual, size } }),
+        }}
       />
-      <div className="flex items-center justify-center gap-1.5 w-full">
-        <span
-          className="badge"
-          style={{ background: cssColor(file.visual.color) }}
-        >
-          {file.fileType}
-        </span>
-        <InlineEdit
-          className="text-[13px] truncate"
-          elementId={file.id}
-          value={file.name}
-          onCommit={(name) => useDocumentStore.getState().updateFile(file.id, { name })}
-        />
-      </div>
       <Handles />
     </div>
   );
@@ -220,7 +177,6 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
     width: live.size.width,
     minHeight: live.size.height,
     transform: `rotate(${live.rotation}deg)`,
-    outline: selected ? "2px solid var(--accent)" : "none",
   } as const;
 
   const setVisual = (patch: Partial<Annotation["visual"]>) =>
@@ -261,6 +217,7 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
     const vertical = verticalAlign ?? "middle";
     return (
       <div
+        className="annotation-box"
         style={{
           ...base,
           display: "flex",
@@ -293,71 +250,39 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
             useDocumentStore.getState().updateAnnotation(annotation.id, { text })
           }
         />
+        <Handles />
       </div>
     );
   }
   if (annotation.kind === "image") {
     return (
-      <div style={base}>
+      <div className="annotation-box" style={base}>
         {overlay(40, 40, true)}
         {url ? (
           <img src={url} alt={annotation.text} style={{ width: "100%", height: "auto" }} />
         ) : (
           <div className="inset text-[13px] p-2">no image</div>
         )}
+        <Handles />
       </div>
     );
   }
   return (
     <div
+      className="annotation-box"
       style={{
         ...base,
         height: live.size.height,
         background: cssColor(v.fill),
+        // Same rule as every other shape: width 0, or no style, means no border.
         border:
-          v.borderStyle === "none"
+          annotationStyle.css === "none"
             ? "none"
             : `${annotationStyle.css} ${cssColor(v.borderColor)}`,
         borderRadius: v.borderRadius,
       }}
     >
       {overlay(60, 40)}
-      {/* A frame carries an optional label, edited in place like every other name. */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          display: "flex",
-          padding: 6,
-          justifyContent:
-            v.align === "center" ? "center" : v.align === "right" ? "flex-end" : "flex-start",
-          alignItems:
-            (verticalAlign ?? "top") === "middle"
-              ? "center"
-              : (verticalAlign ?? "top") === "bottom"
-                ? "flex-end"
-                : "flex-start",
-          pointerEvents: "none",
-        }}
-      >
-        <div style={{ pointerEvents: "auto", maxWidth: "100%" }}>
-          <InlineEdit
-            elementId={annotation.id}
-            className="truncate"
-            style={{
-              color: cssColor(v.color),
-              fontSize: live.fontSize ?? v.fontSize,
-              fontWeight: v.fontWeight,
-              fontStyle: v.fontStyle ?? "normal",
-              textDecoration: v.textDecoration ?? "none",
-            }}
-            value={annotation.text}
-            onCommit={(text) =>
-              useDocumentStore.getState().updateAnnotation(annotation.id, { text })
-            }
-          />
-        </div>
-      </div>
       <Handles />
     </div>
   );

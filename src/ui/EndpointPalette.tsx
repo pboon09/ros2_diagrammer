@@ -41,7 +41,7 @@ export function EndpointPalette({
   const virtualizer = useVirtualizer({
     count: results.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 30,
+    estimateSize: () => 40,
     overscan: 10,
   });
 
@@ -107,20 +107,21 @@ export function EndpointPalette({
               return (
                 <button
                   key={typeString(entry)}
-                  className="menu-item mono"
+                  className="menu-item mono iface-row"
                   style={{
                     position: "absolute",
                     top: 0,
                     left: 0,
                     width: "100%",
-                    height: item.size,
+                    height: 38,
                     transform: `translateY(${item.start}px)`,
                     background: item.index === active ? "var(--surface-2)" : undefined,
                   }}
                   onMouseEnter={() => setActive(item.index)}
                   onClick={() => choose(item.index)}
                 >
-                  <span className="truncate">{typeString(entry)}</span>
+                  <span className="iface-name">{entry.name}</span>
+                  <span className="iface-pkg">{entry.package}</span>
                 </button>
               );
             })}

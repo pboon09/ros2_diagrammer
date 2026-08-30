@@ -69,8 +69,21 @@ const readRecent = (): string[] => {
   }
 };
 
+/**
+ * Session-only styling. The document schema is .strict() and src/model is out
+ * of scope, so stroke width, the dotted variant and the shared text controls
+ * live here and reset on reload.
+ */
+export interface ShapeStyle {
+  strokeWidth?: number;
+  lineStyle?: "solid" | "dashed" | "dotted";
+  fontSize?: number;
+  textColor?: string;
+  textAlign?: "left" | "center" | "right";
+}
+
 /** UI-only state. Deliberately outside the document store so none of it enters undo. */
-export interface UiStore {
+interface UiStore {
   armedTool: Tool | null;
   stickyTool: boolean;
   drawerOpen: boolean;
@@ -98,7 +111,7 @@ export interface UiStore {
    * borderStyle is only none/solid/dashed and there is no width — so they are
    * session state until the schema can take them.
    */
-  shapeStyle: Record<string, { strokeWidth?: number; lineStyle?: "solid" | "dashed" | "dotted" }>;
+  shapeStyle: Record<string, ShapeStyle>;
   groups: Record<string, string[]>;
   locked: string[];
 
@@ -121,10 +134,7 @@ export interface UiStore {
   setInspectorWidth: (width: number) => void;
   requestRename: (id: string | null) => void;
   setVerticalAlign: (id: string, value: "top" | "middle" | "bottom") => void;
-  setShapeStyle: (
-    id: string,
-    patch: { strokeWidth?: number; lineStyle?: "solid" | "dashed" | "dotted" },
-  ) => void;
+  setShapeStyle: (id: string, patch: ShapeStyle) => void;
   groupElements: (ids: string[]) => void;
   ungroupElements: (ids: string[]) => void;
   membersOf: (id: string) => string[];

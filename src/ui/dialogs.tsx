@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { strings } from "../i18n/strings.js";
-import { computeDerivedEdges } from "../model/autoConnect.js";
 import { mergeDocuments } from "../model/mergeImport.js";
 import type { DiagramDocument } from "../model/types.js";
 import { makeId } from "../store/emptyDocument.js";
@@ -9,6 +8,8 @@ import {
   downloadText,
   exportDocumentJson,
   exportDocumentJsonWithoutImages,
+  exportDocumentMarkdown,
+  documentToMarkdown,
   exportPng,
   summariseJsonExport,
 } from "./io.js";
@@ -42,7 +43,7 @@ export function MergeDialog({
       : incoming;
     // Uses a throwaway id generator so the preview never touches the document.
     const merged = mergeDocuments(base, prepared, { newId: makeId });
-    return computeDerivedEdges(merged).length;
+    return merged.connections.length;
   })();
 
   return (
@@ -311,6 +312,7 @@ export function ExportJsonDialog({
   doc: DiagramDocument;
   onClose: () => void;
 }) {
+  const markdownBytes = documentToMarkdown(doc).length;
   const [summary, setSummary] = useState<Awaited<
     ReturnType<typeof summariseJsonExport>
   > | null>(null);
@@ -344,6 +346,16 @@ export function ExportJsonDialog({
           <div className="flex gap-2 justify-end">
             <button className="btn" onClick={onClose}>
               {strings.merge.cancel}
+            </button>
+            <button
+              className="btn"
+              title={strings.exportJson.markdownHint}
+              onClick={() => {
+                exportDocumentMarkdown(doc);
+                onClose();
+              }}
+            >
+              {strings.editor.exportMarkdown} ({kb(markdownBytes)})
             </button>
             <button
               className="btn"

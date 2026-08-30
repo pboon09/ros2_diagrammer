@@ -53,6 +53,9 @@ export function LeftDrawer({
         left: 48,
         bottom: 32,
         width,
+        // On a narrow window the panels would eat the canvas at their stored
+        // width, so each one gives way rather than squeezing the drawing area.
+        maxWidth: "calc(100vw - 48px - 200px)",
         borderTopWidth: 0,
         borderBottomWidth: 0,
         transformOrigin: "bottom left",

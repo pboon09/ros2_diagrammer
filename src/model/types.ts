@@ -140,7 +140,7 @@ export interface Annotation {
   };
 }
 
-/** A manual edge. Derived edges are computed and never stored. */
+/** An edge the user drew. There is no other kind. */
 export interface ManualConnection {
   id: string;
   sourceElementId: string;
@@ -150,11 +150,17 @@ export interface ManualConnection {
   visual: EdgeVisual;
 }
 
+export type ArrowStyle = "none" | "open" | "filled";
+
 export interface EdgeVisual {
   shape?: EdgeShape;
   color?: string;
   strokeWidth?: number;
+  /** Supersedes `dashed`, which is kept so an older file still reads. */
+  lineStyle?: "solid" | "dashed" | "dotted";
   dashed?: boolean;
+  arrowStartStyle?: ArrowStyle;
+  arrowEndStyle?: ArrowStyle;
   arrowStart?: boolean;
   arrowEnd?: boolean;
   waypoints?: Vec2[];
@@ -165,7 +171,11 @@ export interface EdgeVisual {
   hidden?: boolean;
 }
 
-/** Key format: `${sourceEndpointId}->${targetEndpointId}`. */
+/**
+ * Retired with automatic pairing. Kept as a type so an old document can be
+ * read and migrated into connections[]; never written.
+ * Key format: `${sourceEndpointId}->${targetEndpointId}`.
+ */
 export type EdgeOverrides = Record<string, EdgeVisual>;
 
 export interface InterfaceField {
@@ -238,8 +248,8 @@ export interface DiagramDocument {
   devices: Device[];
   files: DiagramFile[];
   annotations: Annotation[];
+  /** Every edge is drawn by hand and stored here. Nothing is computed. */
   connections: ManualConnection[];
-  edgeOverrides: EdgeOverrides;
   customInterfaces: CustomInterface[];
   assets: Record<string, AssetRecord>;
 }

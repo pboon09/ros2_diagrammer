@@ -1,4 +1,3 @@
-import { computeDerivedEdges } from "./model/autoConnect.js";
 import { resolveEndpointName, resolveNodeName } from "./model/resolve.js";
 import type { DiagramDocument } from "./model/types.js";
 import type { InterfaceDatabase } from "./ui/interfaceRegistry.js";
@@ -8,7 +7,7 @@ export type Severity = "error" | "warning" | "info";
 
 export interface Problem {
   id: string;
-  rule: "V01" | "V07" | "V08" | "V09" | "V12" | "V16" | "V17";
+  rule: "V07" | "V08" | "V09" | "V12" | "V17";
   severity: Severity;
   message: string;
   /** Shown under the sentence when the fix is not obvious from it. */
@@ -28,14 +27,31 @@ export const isValidRosName = (name: string): boolean => {
 export const isValidNamespace = (ns: string): boolean =>
   ns === "" || (ns.startsWith("/") && isValidRosName(ns));
 
-const insideFrame = (
-  point: { x: number; y: number },
-  frame: { position: { x: number; y: number }; size: { width: number; height: number } },
-) =>
-  point.x >= frame.position.x &&
-  point.y >= frame.position.y &&
-  point.x <= frame.position.x + frame.size.width &&
-  point.y <= frame.position.y + frame.size.height;
+export type NameKind = "token" | "rosName" | "namespace";
+
+/**
+ * The reason a name is refused, in the words shown under the field. Returns
+ * null when the name is fine, so a caller can gate the commit on it.
+ */
+export function nameError(kind: NameKind, value: string): string | null {
+  const trimmed = value.trim();
+  if (trimmed === "") return kind === "namespace" ? null : "A name cannot be empty.";
+  if (kind === "namespace") {
+    if (!trimmed.startsWith("/")) return 'A namespace has to start with "/".';
+    return isValidNamespace(trimmed)
+      ? null
+      : "Use letters, digits and underscores, with / between levels.";
+  }
+  if (kind === "token") {
+    return TOKEN.test(trimmed)
+      ? null
+      : "Use letters, digits and underscores, starting with a letter or underscore.";
+  }
+  return isValidRosName(trimmed)
+    ? null
+    : "Use letters, digits and underscores; separate levels with /.";
+}
+
 
 export function validate(
   doc: DiagramDocument,
@@ -49,22 +65,6 @@ export function validate(
 
   const packagesById = new Map(doc.packages.map((p) => [p.id, p]));
   const nodesById = new Map(doc.nodes.map((n) => [n.id, n]));
-
-  // V01 — type mismatch on a connected pair
-  for (const edge of computeDerivedEdges(doc)) {
-    if (!edge.typeMismatch) continue;
-    push({
-      id: `V01:${edge.key}`,
-      rule: "V01",
-      severity: "error",
-      message: `${edge.resolvedName} has two different types. ${
-        nodesById.get(edge.sourceNodeId)?.nodeName ?? "A node"
-      } publishes ${edge.sourceInterface} but ${
-        nodesById.get(edge.targetNodeId)?.nodeName ?? "another node"
-      } subscribes with ${edge.targetInterface}. Change one so both agree.`,
-      elementId: edge.sourceNodeId,
-    });
-  }
 
   // V07 — invalid ROS names
   for (const pkg of doc.packages) {
@@ -193,23 +193,6 @@ export function validate(
       hint: "Set a package in the inspector so its namespace applies to the topics.",
       elementId: node.id,
     });
-  }
-
-  // V16 — node sitting outside the frame of the package it belongs to
-  for (const node of doc.nodes) {
-    if (!node.packageId) continue;
-    const pkg = packagesById.get(node.packageId);
-    if (!pkg || !pkg.visual.showFrame) continue;
-    if (!insideFrame(node.visual.position, pkg.visual)) {
-      push({
-        id: `V16:${node.id}`,
-        rule: "V16",
-        severity: "info",
-        message: `${node.nodeName} is placed far from the other ${pkg.name} nodes.`,
-        hint: "Move it next to its package members so the diagram reads as one group.",
-        elementId: node.id,
-      });
-    }
   }
 
   return problems;

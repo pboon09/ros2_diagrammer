@@ -1,5 +1,5 @@
-import { computeDerivedEdges } from "../model/autoConnect.js";
 import { resolveEndpointName } from "../model/resolve.js";
+import { deviceCategoryOf, fileTypeOf } from "./elementKinds.js";
 import type { DiagramDocument } from "../model/types.js";
 import { db } from "../store/db.js";
 import { resolvedColor } from "./ColorPicker.tsx";
@@ -163,7 +163,7 @@ export async function exportSvg(
   for (const device of doc.devices) {
     if (!keep(device.id)) continue;
     const v = device.visual;
-    boxes.push({ x: v.position.x, y: v.position.y, w: v.size.width, h: v.size.height + 20 });
+    boxes.push({ x: v.position.x, y: v.position.y, w: v.size.width, h: v.size.height });
     const href = await imageDataUrl(device.imageAssetId);
     if (href) {
       parts.push(
@@ -178,14 +178,17 @@ export async function exportSvg(
         )}"/>`,
       );
     }
-    if (v.showLabel) {
-      parts.push(
-        text(v.position.x + v.size.width / 2, v.position.y + v.size.height + 15, device.name, {
-          anchor: "middle",
-          fill: token("token:text-muted"),
-        }),
-      );
-    }
+    // Type label then the user's own text, matching the canvas layout.
+    const category = deviceCategoryOf(device.category);
+    parts.push(
+      text(v.position.x + v.size.width / 2, v.position.y + v.size.height / 2 + 4, category.label, {
+        anchor: "middle",
+        fill: token(category.color),
+      }),
+      text(v.position.x + v.size.width / 2, v.position.y + v.size.height / 2 + 20, device.name, {
+        anchor: "middle",
+      }),
+    );
   }
 
   // ---- files ----
@@ -199,12 +202,13 @@ export async function exportSvg(
       }" rx="6" fill="${token("token:surface")}" stroke="${token(file.visual.color)}"${
         v.borderStyle === "dashed" ? ' stroke-dasharray="6 4"' : ""
       }/>`,
-      text(
-        v.position.x + v.size.width / 2,
-        v.position.y + v.size.height / 2 + 5,
-        `${file.fileType}  ${file.name}`,
-        { anchor: "middle" },
-      ),
+      text(v.position.x + v.size.width / 2, v.position.y + v.size.height / 2 + 4, fileTypeOf(file.fileType).label, {
+        anchor: "middle",
+        fill: token(file.visual.color),
+      }),
+      text(v.position.x + v.size.width / 2, v.position.y + v.size.height / 2 + 20, file.name, {
+        anchor: "middle",
+      }),
     );
   }
 
@@ -301,26 +305,14 @@ export async function exportSvg(
     }
   };
 
-  for (const edge of computeDerivedEdges(doc)) {
-    if (!keep(edge.sourceNodeId) || !keep(edge.targetNodeId)) continue;
-    const override = doc.edgeOverrides[edge.key];
-    if (override?.hidden) continue;
-    edgeLine(
-      edge.sourceNodeId,
-      edge.targetNodeId,
-      edge.typeMismatch ? token("token:error") : token(override?.color ?? "token:publisher"),
-      false,
-      edge.resolvedName,
-    );
-  }
   for (const connection of doc.connections) {
     if (!keep(connection.sourceElementId) || !keep(connection.targetElementId)) continue;
     if (connection.visual.hidden) continue;
     edgeLine(
       connection.sourceElementId,
       connection.targetElementId,
-      token(connection.visual.color ?? "#FD5E02"),
-      connection.visual.dashed !== false,
+      token(connection.visual.color ?? "token:text-muted"),
+      (connection.visual.lineStyle ?? (connection.visual.dashed ? "dashed" : "solid")) !== "solid",
       connection.label ?? "",
     );
   }

@@ -5,7 +5,6 @@ import type { DiagramDocument } from "../model/types.js";
 import { db } from "../store/db.js";
 import { contentBounds } from "./svgExport.js";
 import { resolveEndpointName } from "../model/resolve.js";
-import type { Problem } from "../validate.js";
 
 const blobToDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -53,12 +52,25 @@ export async function extractAssets(doc: DiagramDocument): Promise<DiagramDocume
 }
 
 export function downloadText(filename: string, text: string, mime = "application/json") {
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  downloadUrl(filename, URL.createObjectURL(new Blob([text], { type: mime })), true);
+}
+
+/**
+ * The anchor has to be in the document for Firefox to honour the click, and the
+ * object URL has to outlive it, or the download aborts before it starts.
+ */
+function downloadUrl(filename: string, url: string, revoke = false) {
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename;
+  anchor.rel = "noopener";
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
   anchor.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => {
+    anchor.remove();
+    if (revoke) URL.revokeObjectURL(url);
+  }, 1000);
 }
 
 export async function exportDocumentJson(doc: DiagramDocument) {
@@ -74,54 +86,88 @@ export async function importDocumentJson(text: string) {
   return { ok: true as const, document };
 }
 
-/**
- * A compact Markdown view for pasting into a chat: structure and types only,
- * no coordinates, colours or base64.
- */
-export function documentToMarkdown(doc: DiagramDocument, problems: Problem[] = []): string {
-  const lines: string[] = [`# ${doc.document.name}`, ""];
-  const endpointsOf = (nodeId: string) => doc.endpoints.filter((e) => e.nodeId === nodeId);
+const ROLE_LABEL: Record<string, string> = {
+  publisher: "Publishes",
+  subscriber: "Subscribes",
+  serviceServer: "Services",
+  serviceClient: "Services",
+  actionServer: "Actions",
+  actionClient: "Actions",
+};
 
-  const writeNode = (node: DiagramDocument["nodes"][number], pkg: DiagramDocument["packages"][number] | null) => {
-    lines.push(`### ${node.nodeName} (${node.executable})`);
+const ROLE_ORDER = [
+  "publisher",
+  "subscriber",
+  "serviceServer",
+  "serviceClient",
+  "actionServer",
+  "actionClient",
+];
+
+/**
+ * Structure only, for pasting into a chat: package heading, node, its note, one
+ * line per non-empty role, then the devices and files wired to that node. A
+ * line with nothing to say is left out entirely.
+ */
+export function documentToMarkdown(doc: DiagramDocument): string {
+  const lines: string[] = [];
+
+  /** The devices and files with a manual connection to this node. */
+  const attached = (nodeId: string) => {
+    const partners = new Set<string>();
+    for (const connection of doc.connections) {
+      if (connection.sourceElementId === nodeId) partners.add(connection.targetElementId);
+      else if (connection.targetElementId === nodeId) partners.add(connection.sourceElementId);
+    }
+    return {
+      devices: doc.devices.filter((d) => partners.has(d.id)),
+      files: doc.files.filter((f) => partners.has(f.id)),
+    };
+  };
+
+  const writeNode = (
+    node: DiagramDocument["nodes"][number],
+    pkg: DiagramDocument["packages"][number] | null,
+  ) => {
+    lines.push(node.nodeName);
     if (node.description.trim()) lines.push(node.description.trim());
-    const rows = endpointsOf(node.id);
-    if (rows.length === 0) {
-      lines.push("_no endpoints_");
-    } else {
-      for (const endpoint of rows) {
+
+    const rows = doc.endpoints.filter((e) => e.nodeId === node.id);
+    for (const role of ROLE_ORDER) {
+      const inRole = rows.filter((e) => e.role === role);
+      if (inRole.length === 0) continue;
+      for (const endpoint of inRole) {
         lines.push(
-          `- ${endpoint.role} | ${resolveEndpointName(endpoint, node, pkg)} | ${endpoint.interface}`,
+          `${ROLE_LABEL[role]}: ${resolveEndpointName(endpoint, node, pkg)} (${endpoint.interface})`,
         );
       }
     }
+
+    const { devices, files } = attached(node.id);
+    for (const device of devices) lines.push(`Devices: ${device.name} (${device.category})`);
+    for (const file of files) lines.push(`Files: ${file.name}`);
     lines.push("");
   };
 
   for (const pkg of doc.packages) {
-    lines.push(`## ${pkg.name}${pkg.namespace ? ` (${pkg.namespace})` : ""}`);
-    if (pkg.description.trim()) lines.push(pkg.description.trim());
-    lines.push("");
-    for (const node of doc.nodes.filter((n) => n.packageId === pkg.id)) writeNode(node, pkg);
+    const members = doc.nodes.filter((n) => n.packageId === pkg.id);
+    if (members.length === 0) continue;
+    lines.push(pkg.name, "");
+    for (const node of members) writeNode(node, pkg);
   }
 
   const loose = doc.nodes.filter((n) => n.packageId === null);
   if (loose.length) {
-    lines.push("## (no package)", "");
+    lines.push("No package", "");
     for (const node of loose) writeNode(node, null);
   }
 
-  if (problems.length) {
-    lines.push("## Problems", "");
-    for (const problem of problems) lines.push(`- ${problem.message}`);
-    lines.push("");
-  }
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+}
 
-  lines.push(
-    "---",
-    "Format: `##` package, `###` node, then one endpoint per line as `direction | topic | type`.",
-  );
-  return lines.join("\n");
+export function exportDocumentMarkdown(doc: DiagramDocument) {
+  const safeName = doc.document.name.replace(/[^\w.-]+/g, "_") || "diagram";
+  downloadText(`${safeName}.md`, documentToMarkdown(doc), "text/markdown");
 }
 
 export interface PngOptions {
@@ -246,8 +292,5 @@ function boundsOfSelection(): DOMRect | null {
 }
 
 export function downloadDataUrl(filename: string, dataUrl: string) {
-  const anchor = document.createElement("a");
-  anchor.href = dataUrl;
-  anchor.download = filename;
-  anchor.click();
+  downloadUrl(filename, dataUrl);
 }

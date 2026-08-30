@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
-import { computeDerivedEdges } from "../model/autoConnect.js";
 import { writeCanonical } from "../model/canonicalWriter.js";
 import { mergeDocuments } from "../model/mergeImport.js";
 import type {
@@ -54,8 +53,13 @@ interface DocumentActions {
   reorderEndpoint: (endpointId: string, targetIndexInRun: number) => void;
   setEndpointRole: (endpointId: string, role: EndpointRole) => void;
   deleteElements: (ids: string[]) => void;
-  setEdgeOverride: (key: string, patch: EdgeVisual) => void;
-  clearEdgeOverride: (key: string) => void;
+  /** Returns the new connection id, so a caller can select or edit it at once. */
+  addConnection: (
+    sourceId: string,
+    targetId: string,
+    patch?: Partial<DiagramDocument["connections"][number]>,
+  ) => string;
+  deleteConnections: (ids: string[]) => void;
   addManualConnection: (sourceId: string, targetId: string, label: string) => void;
   updateConnection: (id: string, patch: Partial<DiagramDocument["connections"][number]>) => void;
   updateSettings: (patch: Partial<DiagramDocument["settings"]>) => void;
@@ -204,7 +208,7 @@ export const useDocumentStore = create<Store>()(
             size: { width: 140, height: 140 },
             showLabel: true,
             labelPosition: "below",
-            frameStyle: "none",
+            frameStyle: "solid",
           },
           ...partial,
         };
@@ -384,23 +388,35 @@ export const useDocumentStore = create<Store>()(
           };
         }),
 
-      setEdgeOverride: (key, patch) =>
+      addConnection: (sourceId, targetId, patch) => {
+        const id = makeId("conn");
         set((s) => ({
           doc: touch({
             ...s.doc,
-            edgeOverrides: {
-              ...s.doc.edgeOverrides,
-              [key]: { ...s.doc.edgeOverrides[key], ...patch },
-            },
+            connections: [
+              ...s.doc.connections,
+              {
+                id,
+                sourceElementId: sourceId,
+                targetElementId: targetId,
+                communication: "topic",
+                label: null,
+                visual: { arrowEnd: true },
+                ...patch,
+              },
+            ],
+          }),
+        }));
+        return id;
+      },
+
+      deleteConnections: (ids) =>
+        set((s) => ({
+          doc: touch({
+            ...s.doc,
+            connections: s.doc.connections.filter((c) => !ids.includes(c.id)),
           }),
         })),
-
-      clearEdgeOverride: (key) =>
-        set((s) => {
-          const next = { ...s.doc.edgeOverrides };
-          delete next[key];
-          return { doc: touch({ ...s.doc, edgeOverrides: next }) };
-        }),
 
       addManualConnection: (sourceId, targetId, label) =>
         set((s) => ({
@@ -494,7 +510,6 @@ export function transaction<T>(run: () => T): T {
 
 export const overrideKeyFor = overrideKey;
 
-export const selectDerivedEdges = (doc: DiagramDocument) => computeDerivedEdges(doc);
 
 export const serializeDocument = (doc: DiagramDocument) => writeCanonical(doc);
 

@@ -32,7 +32,7 @@ export function Problems({ problems }: { problems: Problem[] }) {
   const setSelection = useDocumentStore((s) => s.setSelection);
   const updateSettings = useDocumentStore((s) => s.updateSettings);
   const enabled = useDocumentStore((s) => s.doc.settings.validationsEnabled);
-  const rules = ["V01", "V07", "V08", "V09", "V12", "V16", "V17"] as const;
+  const rules = ["V07", "V08", "V09", "V12", "V17"] as const;
 
   return (
     <div className="flex flex-col h-full text-[13px]">

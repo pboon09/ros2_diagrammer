@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { DiagramDocument } from "./types.js";
+import { computeDerivedEdges } from "./autoConnect.js";
+import type { EdgeOverrides, DiagramDocument } from "./types.js";
 
 const vec2 = z.object({ x: z.number(), y: z.number() });
 const size = z.object({ width: z.number(), height: z.number() });
@@ -17,12 +18,17 @@ const sectionVisibility = z.enum(["auto", "always", "never"]);
 const edgeShape = z.enum(["straight", "step", "smoothstep", "bezier"]);
 const handleSide = z.enum(["auto", "left", "right", "top", "bottom"]);
 
+const arrowStyle = z.enum(["none", "open", "filled"]);
+
 const edgeVisual = z
   .object({
     shape: edgeShape.optional(),
     color: z.string().optional(),
     strokeWidth: z.number().optional(),
+    lineStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
     dashed: z.boolean().optional(),
+    arrowStartStyle: arrowStyle.optional(),
+    arrowEndStyle: arrowStyle.optional(),
     arrowStart: z.boolean().optional(),
     arrowEnd: z.boolean().optional(),
     waypoints: z.array(vec2).optional(),
@@ -202,7 +208,8 @@ export const diagramDocumentSchema = z.object({
       visual: edgeVisual,
     }),
   ),
-  edgeOverrides: z.record(edgeVisual),
+  /** Retired. Read only so an old file can be migrated into connections[]. */
+  edgeOverrides: z.record(edgeVisual).optional(),
   customInterfaces: z.array(
     z.object({
       id: z.string(),
@@ -250,5 +257,34 @@ export function readDocument(
       })),
     };
   }
-  return { ok: true, document: parsed.data as DiagramDocument };
+  return { ok: true, document: migrate(parsed.data as MigratableDocument) };
+}
+
+type MigratableDocument = DiagramDocument & { edgeOverrides?: EdgeOverrides };
+
+/**
+ * Edges used to be computed from matching topic names, with only the user's
+ * visual tweaks persisted under edgeOverrides. Drawing is manual now, so an old
+ * file is paired once more with the retired logic and the result is written out
+ * as real connections — the diagram opens looking exactly as it did.
+ */
+function migrate(doc: MigratableDocument): DiagramDocument {
+  const { edgeOverrides, ...rest } = doc;
+  if (!edgeOverrides || rest.connections.length > 0) return rest as DiagramDocument;
+
+  const endpointsById = new Map(rest.endpoints.map((e) => [e.id, e]));
+  const migrated = computeDerivedEdges(rest).map((edge, index) => {
+    const override = edgeOverrides[edge.key] ?? {};
+    return {
+      id: `mig_${index}_${edge.sourceEndpointId}_${edge.targetEndpointId}`,
+      sourceElementId: endpointsById.get(edge.sourceEndpointId)?.nodeId ?? edge.sourceNodeId,
+      targetElementId: endpointsById.get(edge.targetEndpointId)?.nodeId ?? edge.targetNodeId,
+      communication: edge.communication,
+      label: override.label ?? null,
+      visual: { ...override },
+    };
+  });
+
+  // An override on a pair the naming no longer produces is dropped with it.
+  return { ...rest, connections: migrated } as DiagramDocument;
 }

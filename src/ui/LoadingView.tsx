@@ -39,7 +39,7 @@ export function LoadingView({
           <span className="window-dot" />
           <span className="window-dot" />
           <span
-            className="ml-2 text-[11px] tracking-wide"
+            className="ml-2 text-[12px] tracking-wide"
             style={{ color: "var(--text-muted)" }}
           >
             opening workspace
