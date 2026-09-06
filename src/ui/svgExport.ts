@@ -1,6 +1,8 @@
 import { resolveEndpointName } from "../model/resolve.js";
 import { deviceCategoryOf, fileTypeOf } from "./elementKinds.js";
-import type { DiagramDocument } from "../model/types.js";
+import { anchorPoint, type Rect } from "../flow/anchors.js";
+import { midpointOf, route, toPath, type Side } from "../flow/orthogonal.js";
+import type { EdgeVisual, DiagramDocument } from "../model/types.js";
 import { db } from "../store/db.js";
 import { resolvedColor } from "./ColorPicker.tsx";
 import { ROLE_ORDER, roleColor, shortType } from "../flow/roles.js";
@@ -269,52 +271,109 @@ export async function exportSvg(
     }
   }
 
-  // ---- edges: straight lines between card centres, arrowhead as a path ----
-  const centre = (id: string) => {
+  // ---- edges: the same orthogonal route the canvas draws ----
+  const rectOf = (id: string) => {
     const box = cardTops.get(id);
-    if (box) return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    if (box) return { x: box.x, y: box.y, width: box.w, height: box.h };
     const other =
       doc.devices.find((d) => d.id === id) ??
       doc.files.find((f) => f.id === id) ??
       doc.annotations.find((a) => a.id === id);
     if (!other) return null;
     return {
-      x: other.visual.position.x + other.visual.size.width / 2,
-      y: other.visual.position.y + other.visual.size.height / 2,
+      x: other.visual.position.x,
+      y: other.visual.position.y,
+      width: other.visual.size.width,
+      height: other.visual.size.height,
     };
   };
 
-  const edgeLine = (from: string, to: string, color: string, dashed: boolean, label: string) => {
-    const a = centre(from);
-    const b = centre(to);
-    if (!a || !b) return;
-    parts.push(
-      `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${color}" stroke-width="1.5"${
-        dashed ? ' stroke-dasharray="6 4"' : ""
-      } marker-end="url(#arrow)"/>`,
-    );
-    if (label) {
-      parts.push(
-        text((a.x + b.x) / 2, (a.y + b.y) / 2 - 4, label, {
-          font: FONT_MONO,
-          size: 12,
-          anchor: "middle",
-          fill: token("token:text-muted"),
-        }),
+  /** The side a line leaves from when the connection never stored one. */
+  const facing = (from: Rect, to: Rect): Side => {
+    const dx = to.x + to.width / 2 - (from.x + from.width / 2);
+    const dy = to.y + to.height / 2 - (from.y + from.height / 2);
+    if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "right" : "left";
+    return dy >= 0 ? "bottom" : "top";
+  };
+
+  const arrowStyle = (visual: EdgeVisual, end: "start" | "end") =>
+    (end === "end" ? visual.arrowEndStyle : visual.arrowStartStyle) ??
+    ((end === "end" ? visual.arrowEnd : visual.arrowStart) ? "filled" : "none");
+
+  // One marker per colour and shape actually used, so an arrowhead matches its
+  // line instead of relying on context-stroke, which many renderers ignore.
+  const markers = new Map<string, string>();
+  const markerFor = (color: string, filled: boolean) => {
+    const id = `arrow-${filled ? "f" : "o"}-${color.replace(/[^a-zA-Z0-9]/g, "")}`;
+    if (!markers.has(id)) {
+      markers.set(
+        id,
+        `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">` +
+          `<path d="M 0 0 L 10 5 L 0 10${filled ? " z" : ""}" fill="${
+            filled ? color : "none"
+          }" stroke="${color}" stroke-width="1.5"/></marker>`,
       );
     }
+    return id;
   };
 
   for (const connection of doc.connections) {
     if (!keep(connection.sourceElementId) || !keep(connection.targetElementId)) continue;
     if (connection.visual.hidden) continue;
-    edgeLine(
-      connection.sourceElementId,
-      connection.targetElementId,
-      token(connection.visual.color ?? "token:text-muted"),
-      (connection.visual.lineStyle ?? (connection.visual.dashed ? "dashed" : "solid")) !== "solid",
-      connection.label ?? "",
+    const from = rectOf(connection.sourceElementId);
+    const to = rectOf(connection.targetElementId);
+    if (!from || !to) continue;
+
+    const visual = connection.visual;
+    const sourceSide = (visual.sourceHandle && visual.sourceHandle !== "auto"
+      ? visual.sourceHandle
+      : facing(from, to)) as Side;
+    const targetSide = (visual.targetHandle && visual.targetHandle !== "auto"
+      ? visual.targetHandle
+      : facing(to, from)) as Side;
+
+    const { points } = route(
+      { point: anchorPoint(from, sourceSide, visual.sourceOffset ?? 0.5).point, side: sourceSide },
+      { point: anchorPoint(to, targetSide, visual.targetOffset ?? 0.5).point, side: targetSide },
+      visual.segmentOffsets ?? [],
     );
+
+    const color = token(visual.color ?? "token:text-muted");
+    const width = visual.strokeWidth ?? 1.5;
+    const lineStyle = visual.lineStyle ?? (visual.dashed ? "dashed" : "solid");
+    const dash =
+      lineStyle === "dashed"
+        ? ` stroke-dasharray="${width > 2 ? "10 6" : "6 4"}"`
+        : lineStyle === "dotted"
+          ? ` stroke-dasharray="0.1 ${Math.max(3, width * 2.5)}" stroke-linecap="round"`
+          : "";
+    const startStyle = arrowStyle(visual, "start");
+    const endStyle = arrowStyle(visual, "end");
+
+    if (width > 0) {
+      parts.push(
+        `<path d="${toPath(points)}" fill="none" stroke="${color}" stroke-width="${width}"${dash}` +
+          (startStyle === "none"
+            ? ""
+            : ` marker-start="url(#${markerFor(color, startStyle === "filled")})"`) +
+          (endStyle === "none"
+            ? ""
+            : ` marker-end="url(#${markerFor(color, endStyle === "filled")})"`) +
+          `/>`,
+      );
+    }
+
+    if (connection.label) {
+      const at = midpointOf(points);
+      parts.push(
+        text(at.x, at.y - 4, connection.label, {
+          font: FONT_MONO,
+          size: 12,
+          anchor: "middle",
+          fill: color,
+        }),
+      );
+    }
   }
 
   if (boxes.length === 0) throw new Error("Nothing to export.");
@@ -349,7 +408,7 @@ export async function exportSvg(
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${outWidth}" height="${outHeight}" viewBox="${minX} ${minY} ${width} ${height}">`,
     note,
-    `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"/></marker>${grid ? "" : ""}</defs>`,
+    `<defs>${[...markers.values()].join("")}</defs>`,
     background,
     grid,
     ...parts,
