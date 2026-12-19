@@ -8,6 +8,7 @@ import {
   Maximize2,
   Minus,
   Plus,
+  Spline,
 } from "lucide-react";
 import { strings } from "../i18n/strings.js";
 import { useDocumentStore } from "../store/documentStore.js";
@@ -31,6 +32,8 @@ export function StatusBar({ problemCount }: { problemCount: number }) {
   const showMinimap = useUiStore((s) => s.showMinimap);
   const highlightEnabled = useUiStore((s) => s.highlightEnabled);
   const toggleHighlight = useUiStore((s) => s.toggleHighlight);
+  const autoEdgesEnabled = useUiStore((s) => s.autoEdgesEnabled);
+  const toggleAutoEdges = useUiStore((s) => s.toggleAutoEdges);
   const toggleMinimap = useUiStore((s) => s.toggleMinimap);
   const selectionCount = useDocumentStore((s) => s.selection.length);
 
@@ -91,6 +94,39 @@ export function StatusBar({ problemCount }: { problemCount: number }) {
         >
           {Math.round(zoom * 100)}%
         </span>
+        <Tooltip label={strings.editor.autoEdges} side="bottom">
+          <Button
+            variant="ghost"
+            className="btn-sm"
+            active={autoEdgesEnabled}
+            aria-label={strings.editor.autoEdges}
+            aria-pressed={autoEdgesEnabled}
+            onClick={toggleAutoEdges}
+            // The plain ghost button has no "on" look, so the state is spelled
+            // out: a green dot and full-strength text when on, greyed when off.
+            style={{
+              color: autoEdgesEnabled ? "var(--text)" : "var(--text-muted)",
+              opacity: autoEdgesEnabled ? 1 : 0.7,
+            }}
+          >
+            <span
+              aria-hidden
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 999,
+                background: autoEdgesEnabled ? "var(--success, #22a06b)" : "transparent",
+                border: `1.5px solid ${autoEdgesEnabled ? "var(--success, #22a06b)" : "var(--text-muted)"}`,
+                flex: "none",
+              }}
+            />
+            <Spline size={14} />
+            {strings.editor.autoEdgesShort}
+            <span style={{ fontWeight: 600, minWidth: 24, textAlign: "left" }}>
+              {autoEdgesEnabled ? strings.editor.on : strings.editor.off}
+            </span>
+          </Button>
+        </Tooltip>
         <Tooltip label={strings.editor.highlight} side="bottom">
           <Button
             variant="ghost"

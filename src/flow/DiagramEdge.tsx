@@ -18,6 +18,10 @@ export interface DiagramEdgeData extends Record<string, unknown> {
   visual: EdgeVisual;
   label: string | null;
   overrideKey: string;
+  /** Derived from matching names: drawn only, never selected, dragged or stored. */
+  auto?: boolean;
+  /** Saves an automatic arrow's routing so it can be adjusted; called on its first click. */
+  adopt?: () => void;
 }
 
 const SIDE_OF: Record<Position, Side> = {
@@ -116,17 +120,22 @@ function DiagramEdgeImpl(props: EdgeProps) {
         strokeWidth={14}
         onClick={(event) => {
           event.stopPropagation();
-          useDocumentStore.getState().setSelection([props.id]);
+          if (data?.adopt) data.adopt();
+          else useDocumentStore.getState().setSelection([props.id]);
         }}
         onDoubleClick={(event) => {
           event.stopPropagation();
           // Back to the computed route.
-          commit(undefined);
+          if (!data?.adopt) commit(undefined);
         }}
-        style={{ cursor: "pointer" }}
-      />
+        // React Flow turns pointer events off on edges it cannot select; an
+        // automatic arrow still has to hear the click that adopts it.
+        style={{ cursor: "pointer", ...(data?.adopt ? { pointerEvents: "stroke" as const } : {}) }}
+      >
+        {data?.adopt && <title>{strings.editor.adjustAutoEdge}</title>}
+      </path>
       <EdgeLabelRenderer>
-        {isSelected && (
+        {isSelected && !data?.auto && (
           <>
             <AnchorGrip
               connectionId={props.id}
@@ -164,7 +173,9 @@ function DiagramEdgeImpl(props: EdgeProps) {
         {visual.label && (
           <div
             className="mono nodrag nopan edge-label"
+            title={data?.auto ? visual.label : undefined}
             style={{
+              ...(data?.auto ? { pointerEvents: "none" as const, borderStyle: "dashed" } : {}),
               transform: `translate(-50%, -50%) translate(${label.x}px, ${label.y}px)`,
               color,
               borderColor: color,

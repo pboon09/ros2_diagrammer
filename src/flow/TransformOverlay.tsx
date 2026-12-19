@@ -130,6 +130,9 @@ export function TransformOverlay({
       {horizontalOnly && <span className="width-only" data-export-ignore />}
       <NodeResizer
         isVisible={selected}
+        // index.css already divides handle sizes by --rf-zoom; letting React Flow
+        // also scale them by 1/zoom grew a 10px handle to 100px at 0.1× (issue #2).
+        autoScale={false}
         minWidth={minWidth}
         {...(maxWidth ? { maxWidth } : {})}
         minHeight={minHeight}

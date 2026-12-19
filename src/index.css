@@ -809,10 +809,12 @@ body {
   display: none;
 }
 
-/* K7: 10px visual, 20px hit area, constant on screen at any zoom. */
+/* K7: 10px visual, 20px hit area, constant on screen at any zoom — but never
+   more than a fifth of the element, or zoomed far out the four corners cover a
+   small device entirely (issue #2). Percentages are of the element's own box. */
 .react-flow__resize-control.handle {
-  width: calc(10px / var(--rf-zoom, 1));
-  height: calc(10px / var(--rf-zoom, 1));
+  width: min(calc(10px / var(--rf-zoom, 1)), 20%);
+  height: min(calc(10px / var(--rf-zoom, 1)), 20%);
   border-radius: 2px;
   border: 1px solid var(--surface);
   background: var(--accent);
@@ -820,7 +822,8 @@ body {
 .react-flow__resize-control.handle::after {
   content: "";
   position: absolute;
-  inset: calc(-5px / var(--rf-zoom, 1));
+  /* Half the handle's own size each way, so the hit area shrinks with it. */
+  inset: -50%;
 }
 /* Invisible but still grabbable — the selection ring is the only line drawn. */
 .react-flow__resize-control.line {
@@ -1577,4 +1580,60 @@ body {
   .live-dot {
     animation: none;
   }
+}
+
+/* Package frame: auto-sized box behind a package's nodes. The body lets the
+   pointer through, so cards inside stay clickable and marquees still start;
+   only the name bar drags the package. */
+.react-flow__node-packageFrame {
+  pointer-events: none !important;
+}
+.package-frame {
+  border: 1.5px dashed;
+  border-radius: 10px;
+  background: rgb(127 127 127 / 0.05);
+  pointer-events: none;
+}
+.package-frame-label {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: grab;
+}
+.package-frame-label:active {
+  cursor: grabbing;
+}
+
+/* Packages nothing uses: shown under the node's Package picker so they can be removed. */
+.unused-packages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.unused-package-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 2px 1px 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 999px;
+  color: var(--text-muted);
+}
+.unused-package-chip button {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  color: var(--text-muted);
+}
+.unused-package-chip button:hover {
+  color: var(--error);
+  background: var(--surface-hover, rgb(127 127 127 / 0.12));
 }

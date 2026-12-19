@@ -81,3 +81,40 @@ export function computeDerivedEdges(
   edges.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return edges;
 }
+
+/**
+ * One drawn arrow per direction and kind: everything planner publishes to base
+ * is one arrow, what base publishes back is another, and a service between the
+ * same two nodes is a third. Two-headed arrows hid who receives what.
+ */
+export interface AutoEdge {
+  id: string;
+  /** Data flows from → to: publisher → subscriber, client → server. */
+  from: string;
+  to: string;
+  communication: CommunicationKind;
+  /** Every shared name, sorted. */
+  names: string[];
+  typeMismatch: boolean;
+}
+
+export function computeAutoEdges(
+  doc: Pick<DiagramDocument, "endpoints" | "nodes" | "packages" | "settings">,
+): AutoEdge[] {
+  const byKey = new Map<string, AutoEdge>();
+  for (const edge of computeDerivedEdges(doc)) {
+    const from = edge.sourceNodeId;
+    const to = edge.targetNodeId;
+    // A node that publishes and subscribes one topic is not drawn as a loop.
+    if (from === to) continue;
+    const id = `auto:${from}>${to}:${edge.communication}`;
+    let entry = byKey.get(id);
+    if (!entry) {
+      entry = { id, from, to, communication: edge.communication, names: [], typeMismatch: false };
+      byKey.set(id, entry);
+    }
+    if (!entry.names.includes(edge.resolvedName)) entry.names.push(edge.resolvedName);
+    entry.typeMismatch ||= edge.typeMismatch;
+  }
+  return [...byKey.values()].map((e) => ({ ...e, names: e.names.sort() }));
+}

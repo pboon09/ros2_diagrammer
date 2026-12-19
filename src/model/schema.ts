@@ -213,6 +213,7 @@ export const diagramDocumentSchema = z.object({
       communication: z.enum(["topic", "service", "action", "physical"]),
       label: z.string().nullable(),
       visual: edgeVisual,
+      auto: z.boolean().optional(),
     }),
   ),
   /** Retired. Read only so an old file can be migrated into connections[]. */
@@ -277,7 +278,8 @@ type MigratableDocument = DiagramDocument & { edgeOverrides?: EdgeOverrides };
 function dropRetiredShapes(doc: DiagramDocument): DiagramDocument {
   const nodeIds = new Set(doc.nodes.map((n) => n.id));
   const connections = doc.connections.filter(
-    (c) => !(nodeIds.has(c.sourceElementId) && nodeIds.has(c.targetElementId)),
+    // An automatic arrow's saved routing is the one node-to-node edge kept.
+    (c) => c.auto === true || !(nodeIds.has(c.sourceElementId) && nodeIds.has(c.targetElementId)),
   );
   const annotations = doc.annotations.filter(
     (a) => (a.kind as string) !== "arrow",

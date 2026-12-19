@@ -1,4 +1,5 @@
 import { resolveEndpointName } from "../model/resolve.js";
+import { FRAME_HEADER, FRAME_PADDING } from "../flow/PackageFrame.tsx";
 import { deviceCategoryOf, fileTypeOf } from "./elementKinds.js";
 import { anchorPoint, type Rect } from "../flow/anchors.js";
 import { midpointOf, route, toPath, type Side } from "../flow/orthogonal.js";
@@ -115,7 +116,7 @@ export async function exportSvg(
       opts.anchor ? ` text-anchor="${opts.anchor}"` : ""
     }>${escape(content)}</text>`;
 
-  // ---- packages are logical only; nothing to draw ----
+  // ---- packages: frames are drawn after the cards are measured, below ----
 
   // ---- annotations (text, image, shape frame) ----
   for (const annotation of doc.annotations) {
@@ -216,6 +217,8 @@ export async function exportSvg(
 
   // ---- node cards ----
   const cardTops = new Map<string, { x: number; y: number; w: number; h: number }>();
+  // Frames go behind the cards, so remember where the cards start.
+  const beforeCards = parts.length;
   for (const node of doc.nodes) {
     if (!keep(node.id)) continue;
     const v = node.visual;
@@ -270,6 +273,33 @@ export async function exportSvg(
       cursor += 8;
     }
   }
+
+  // ---- package frames: fitted around their members, as on the canvas ----
+  const frameParts: string[] = [];
+  for (const pkg of doc.packages) {
+    if (!pkg.visual.showFrame) continue;
+    const members = doc.nodes.filter((n) => n.packageId === pkg.id && cardTops.has(n.id));
+    if (!members.length) continue;
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const m of members) {
+      const b = cardTops.get(m.id)!;
+      left = Math.min(left, b.x);
+      top = Math.min(top, b.y);
+      right = Math.max(right, b.x + b.w);
+      bottom = Math.max(bottom, b.y + b.h);
+    }
+    const x = left - FRAME_PADDING;
+    const y = top - FRAME_PADDING - FRAME_HEADER;
+    const w = right - left + FRAME_PADDING * 2;
+    const h = bottom - top + FRAME_PADDING * 2 + FRAME_HEADER;
+    const color = pkg.visual.color || "#FD5E02";
+    boxes.push({ x, y, w, h });
+    frameParts.push(
+      `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="rgb(127 127 127 / 0.05)" stroke="${color}" stroke-width="1.5" stroke-dasharray="6 4"/>`,
+      text(x + 12, y + 20, pkg.name, { size: 13, weight: 600, fill: color }),
+    );
+  }
+  parts.splice(beforeCards, 0, ...frameParts);
 
   // ---- edges: the same orthogonal route the canvas draws ----
   const rectOf = (id: string) => {

@@ -30,6 +30,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Type,
+  X,
 } from "lucide-react";
 
 import { useUiStore } from "../ui/uiStore.js";
@@ -269,7 +270,7 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
       : null;
     return (
       <div className="insp-section">
-        <Field label="Executable" value={node.executable} mono validate={(v) => nameError("token", v)} onCommit={(executable) => store.updateNode(node.id, { executable })} />
+        <Field label="Executable" value={node.executable} mono validate={(v) => nameError("executable", v)} onCommit={(executable) => store.updateNode(node.id, { executable })} />
         <Field label="Node name" value={node.nodeName} mono validate={(v) => nameError("token", v)} onCommit={(nodeName) => store.updateNode(node.id, { nodeName })} />
         <Field
           label="Namespace"
@@ -334,6 +335,34 @@ export function Inspector({ database }: { database: InterfaceDatabase | null }) 
               </span>
             </div>
           )}
+          {(() => {
+            // A package with no nodes and no interfaces has no frame, so this
+            // list is the only place it can be seen and removed.
+            const unused = doc.packages.filter(
+              (p) =>
+                !doc.nodes.some((n) => n.packageId === p.id) &&
+                !doc.customInterfaces.some((ci) => ci.packageId === p.id),
+            );
+            if (!unused.length) return null;
+            return (
+              <div className="unused-packages">
+                <span style={{ color: "var(--text-muted)" }}>{strings.panels.unusedPackages}</span>
+                {unused.map((p) => (
+                  <span key={p.id} className="unused-package-chip mono">
+                    {p.name}
+                    <button
+                      type="button"
+                      aria-label={strings.panels.removeUnusedPackage(p.name)}
+                      title={strings.panels.removeUnusedPackage(p.name)}
+                      onClick={() => store.deleteElements([p.id])}
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            );
+          })()}
         </div>
         <label className="insp-field">
           <span className="panel-heading">{strings.panels.note}</span>
@@ -785,6 +814,21 @@ function EdgeInspector({ edgeKey }: { edgeKey: string }) {
 
   if (!connection) {
     return <p style={{ color: "var(--text-muted)" }}>{strings.panels.noSelection}</p>;
+  }
+
+  if (connection.auto) {
+    // Names, colour and heads are derived on every render, so the only thing
+    // here the user owns is where the line runs.
+    return (
+      <div className="insp-section">
+        <p className="text-[13px]" style={{ color: "var(--text-muted)" }}>
+          {strings.panels.autoEdgeNote}
+        </p>
+        <button className="btn" onClick={() => deleteConnections([connection.id])}>
+          {strings.panels.autoEdgeReset}
+        </button>
+      </div>
+    );
   }
 
   const visual = connection.visual;

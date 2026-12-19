@@ -18,6 +18,8 @@ export interface Problem {
 }
 
 const TOKEN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+/** A token, optionally with the ".py" a Python script is installed under. */
+const EXECUTABLE = /^[a-zA-Z_][a-zA-Z0-9_]*(\.py)?$/;
 
 export const isValidRosName = (name: string): boolean => {
   if (name === "") return false;
@@ -29,7 +31,7 @@ export const isValidRosName = (name: string): boolean => {
 export const isValidNamespace = (ns: string): boolean =>
   ns === "" || (ns.startsWith("/") && isValidRosName(ns));
 
-export type NameKind = "token" | "rosName" | "namespace";
+export type NameKind = "token" | "executable" | "rosName" | "namespace";
 
 /**
  * The reason a name is refused, in the words shown under the field. Returns
@@ -43,6 +45,11 @@ export function nameError(kind: NameKind, value: string): string | null {
     return isValidNamespace(trimmed)
       ? null
       : "Use letters, digits and underscores, with / between levels.";
+  }
+  if (kind === "executable") {
+    return EXECUTABLE.test(trimmed)
+      ? null
+      : 'Use letters, digits and underscores, starting with a letter or underscore; ".py" at the end is allowed.';
   }
   if (kind === "token") {
     return TOKEN.test(trimmed)

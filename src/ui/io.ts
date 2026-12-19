@@ -5,6 +5,8 @@ import type { DiagramDocument } from "../model/types.js";
 import { db } from "../store/db.js";
 import { contentBounds } from "./svgExport.js";
 import { resolveEndpointName } from "../model/resolve.js";
+import { planWorkspace } from "../model/workspace.js";
+import { buildZip } from "./zip.js";
 
 const blobToDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -318,4 +320,10 @@ function boundsOfSelection(): DOMRect | null {
 
 export function downloadDataUrl(filename: string, dataUrl: string) {
   downloadUrl(filename, dataUrl);
+}
+
+export function exportWorkspaceZip(doc: DiagramDocument, workspaceName: string) {
+  const plan = planWorkspace(doc, workspaceName);
+  const blob = buildZip(plan.files);
+  downloadUrl(`${workspaceName}.zip`, URL.createObjectURL(blob), true);
 }

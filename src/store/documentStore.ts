@@ -15,6 +15,12 @@ import type {
   Vec2,
 } from "../model/types.js";
 import { overrideKey } from "../model/types.js";
+import {
+  DEFAULT_INTERFACE,
+  KIND_OF_ROLE,
+  kindOfInterface,
+  roleForInterface,
+} from "../model/endpointKind.js";
 import { CURRENT_DOCUMENT_ID, db, pushHistory } from "./db.js";
 import {
   APP_VERSION,
@@ -183,15 +189,18 @@ export const useDocumentStore = create<Store>()(
 
       addEndpoint: (nodeId, role, partial) => {
         const id = makeId("ep");
+        // The type decides the role it can serve: a srv dropped on a node becomes
+        // a service, never a publisher of a srv.
+        const fitted = roleForInterface(partial?.role ?? role, partial?.interface ?? "");
         const endpoint: Endpoint = {
           id,
           nodeId,
-          role,
           name: "new_topic",
           nameScope: "relative",
-          interface: "std_msgs/msg/Empty",
           note: "",
           ...partial,
+          role: fitted,
+          interface: partial?.interface ?? DEFAULT_INTERFACE[KIND_OF_ROLE[fitted]],
         };
         set((s) => {
           // Keep the node's endpoints contiguous: insert after the last one it owns.
@@ -367,9 +376,15 @@ export const useDocumentStore = create<Store>()(
         set((s) => ({
           doc: touch({
             ...s.doc,
-            endpoints: s.doc.endpoints.map((e) =>
-              e.id === endpointId ? { ...e, role } : e,
-            ),
+            endpoints: s.doc.endpoints.map((e) => {
+              if (e.id !== endpointId) return e;
+              // Publisher → service server: a msg type no longer fits, so it is
+              // swapped for the new kind's default instead of kept.
+              const fits = kindOfInterface(e.interface) === KIND_OF_ROLE[role];
+              return fits
+                ? { ...e, role }
+                : { ...e, role, interface: DEFAULT_INTERFACE[KIND_OF_ROLE[role]] };
+            }),
           }),
         })),
 

@@ -76,6 +76,7 @@ export const strings = {
     exportJson: "Export JSON",
     exportImage: "Export image",
     exportMarkdown: "Export MD",
+    exportWorkspace: "Convert to ROS2 workspace",
     nothingToExport: "There is nothing to export yet — add something to the canvas first.",
     nothingVisible: "Everything is hidden, so an export would be blank. Show something first.",
     nothingVisibleSelected: "Everything selected is hidden, so there is nothing to export.",
@@ -89,6 +90,13 @@ export const strings = {
     fitView: "Fit view",
     minimap: "Minimap",
     highlight: "Highlight related nodes",
+    autoEdges: "Draw arrows between matching topics, services and actions",
+    autoEdgesShort: "Auto arrows",
+    newPackageFromSelection: "New package from selection",
+    removeFromPackage: "Remove from package",
+    on: "On",
+    off: "Off",
+    adjustAutoEdge: "Click to adjust this arrow. Delete it to go back to the automatic route.",
     selected: (count: number) => `${count} selected`,
     addPrefix: "Add",
     paste: "Paste",
@@ -137,6 +145,11 @@ export const strings = {
     smallScreen: "This editor is best on a larger screen.",
   },
   panels: {
+    autoEdgeNote:
+      "Automatic arrow. Its names, colour and arrowheads follow the endpoints; drag the line or its ends to change where it runs.",
+    autoEdgeReset: "Reset to automatic route",
+    unusedPackages: "Unused:",
+    removeUnusedPackage: (name: string) => `Delete the empty package ${name}`,
     explorer: "Explorer",
     interfaces: "Interfaces",
     problems: "Problems",
@@ -266,6 +279,21 @@ export const strings = {
     create: "Create type",
     replaceTemplate: "Replace what you have written with the template for this kind?",
     created: (key: string) => `Added ${key}. It is searchable now.`,
+  },
+  exportWorkspace: {
+    title: "Convert to ROS2 workspace",
+    nameLabel: "Workspace name",
+    invalidName: "Use letters, digits, _ . or - (no spaces or slashes).",
+    noPackages: "No nodes or packages to convert yet.",
+    hint: (ws: string) =>
+      `Downloads ${ws}.zip with ${ws}/src/… laid out like ROS2_pkg_cpp_py. Unzip it in your home folder, then colcon build.`,
+    download: "Convert & download",
+    downloadAnyway: "Download anyway",
+    issuesHeading: (errors: number, warnings: number) =>
+      [errors && `${errors} problem${errors === 1 ? "" : "s"} to fix`, warnings && `${warnings} warning${warnings === 1 ? "" : "s"}`]
+        .filter(Boolean)
+        .join(", ") + " — fix them in the diagram, or download with placeholders:",
+    acceptErrors: "Download anyway — I'll fix the TODO lines in the generated code myself.",
   },
   exportJson: {
     title: "Export JSON",

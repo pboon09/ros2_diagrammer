@@ -152,6 +152,12 @@ export interface ManualConnection {
   communication: CommunicationKind;
   label: string | null;
   visual: EdgeVisual;
+  /**
+   * The routing of an automatic arrow the user adjusted. Only where it runs is
+   * kept: its names, colour and heads are re-derived from the endpoints, and it
+   * is drawn only while the two nodes still share something.
+   */
+  auto?: boolean;
 }
 
 export type ArrowStyle = "none" | "open" | "filled";

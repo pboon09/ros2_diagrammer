@@ -24,6 +24,13 @@ import { ImportInterfacesDialog } from "./ImportInterfacesDialog.tsx";
 import { Button, Segmented } from "./primitives.tsx";
 import { useUiStore } from "./uiStore.js";
 
+/** The two buttons name the roles the selected type can actually take. */
+const INSERT_LABEL = {
+  msg: [strings.panels.insertPublisher, strings.panels.insertSubscriber],
+  srv: ["+ Service server", "+ Service client"],
+  action: ["+ Action server", "+ Action client"],
+} as const;
+
 type Kind = "msg" | "srv" | "action";
 
 /**
@@ -393,7 +400,7 @@ export function InterfacesPanel({
                   title={selectedNodeId ? undefined : strings.panels.selectNodeFirst}
                   onClick={() => insert(selectedEntry, "publisher")}
                 >
-                  {strings.panels.insertPublisher}
+                  {INSERT_LABEL[selectedEntry.kind][0]}
                 </Button>
                 <Button
                   className="btn-sm"
@@ -401,7 +408,7 @@ export function InterfacesPanel({
                   title={selectedNodeId ? undefined : strings.panels.selectNodeFirst}
                   onClick={() => insert(selectedEntry, "subscriber")}
                 >
-                  {strings.panels.insertSubscriber}
+                  {INSERT_LABEL[selectedEntry.kind][1]}
                 </Button>
               </div>
               {!selectedNodeId && (

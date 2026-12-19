@@ -26,17 +26,29 @@ import { SIDE_LETTER, sideFromHandleId } from "./anchors.js";
 import { computeHighlight, isHighlighting } from "./highlight.js";
 import { ConnectionPreview } from "./ConnectionPreview.tsx";
 import { DiagramEdge } from "./DiagramEdge.tsx";
+import { FRAME_HEADER, FRAME_PADDING, PackageFrame, type PackageFrameData } from "./PackageFrame.tsx";
+import { computeAutoEdges } from "../model/autoConnect.js";
+import type { CommunicationKind, DiagramDocument } from "../model/types.js";
 import { NodeCardNode, type NodeCardData } from "./NodeCardNode.tsx";
 import { AnnotationNode, DeviceNode, FileNode } from "./OtherNodes.tsx";
 import { roleColor } from "./roles.js";
 
 const nodeTypes = {
+  packageFrame: PackageFrame,
   rosNode: NodeCardNode,
   device: DeviceNode,
   file: FileNode,
   annotation: AnnotationNode,
 };
 const edgeTypes = { diagram: DiagramEdge };
+
+/** The same colours the card uses for the role that offers each kind. */
+const AUTO_COLOR: Record<CommunicationKind, string> = {
+  topic: "var(--publisher)",
+  service: "var(--serviceServer)",
+  action: "var(--actionServer)",
+  physical: "var(--text-muted)",
+};
 
 /** Rail and inspector float over the canvas, so a plain fitView hides content behind them. */
 const RAIL_WIDTH = 48;
@@ -260,9 +272,15 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   useEffect(() => {
     setNodes((current) => {
       const selectedIds = new Set(current.filter((n) => n.selected).map((n) => n.id));
-      return derivedNodes.map((node) =>
-        selectedIds.has(node.id) ? { ...node, selected: true } : node,
-      );
+      // Frames are not derived from the document directly; keep them, and the
+      // refit effect corrects their box.
+      const keptFrames = current.filter((n) => n.type === "packageFrame");
+      return [
+        ...keptFrames,
+        ...derivedNodes.map((node) =>
+          selectedIds.has(node.id) ? { ...node, selected: true } : node,
+        ),
+      ];
     });
   }, [derivedNodes]);
 
@@ -330,7 +348,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
 
     const visible = (id: string) => !hiddenIds.has(id);
     return doc.connections
-      .filter((c) => visible(c.sourceElementId) && visible(c.targetElementId))
+      .filter((c) => !c.auto && visible(c.sourceElementId) && visible(c.targetElementId))
       .map((connection) => ({
         id: connection.id,
         source: connection.sourceElementId,
@@ -355,6 +373,196 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       }));
   }, [doc.connections, doc.settings.defaultEdgeShape, hiddenIds]);
 
+  const autoEdgesEnabled = useUiStore((s) => s.autoEdgesEnabled);
+  // Only what the matching reads, so dragging a node does not recompute it.
+  const autoEdges = useMemo(
+    () =>
+      autoEdgesEnabled
+        ? computeAutoEdges({
+            endpoints: doc.endpoints,
+            nodes: doc.nodes,
+            packages: doc.packages,
+            settings: doc.settings,
+          })
+        : [],
+    [autoEdgesEnabled, doc.endpoints, doc.nodes, doc.packages, doc.settings],
+  );
+
+  const allEdges: Edge[] = useMemo(() => {
+    if (autoEdges.length === 0) return edges;
+    const nodeById = new Map(doc.nodes.map((n) => [n.id, n]));
+    /**
+     * Cards read left to right, so an arrow leaves a right edge for a left edge
+     * whenever there is a horizontal gap; only stacked cards connect top to
+     * bottom. Facing-side routing sent diagonal arrows behind other cards.
+     */
+    const sidesFor = (from: string, to: string) => {
+      const a = nodeById.get(from)?.visual;
+      const b = nodeById.get(to)?.visual;
+      if (!a || !b) return {};
+      if (a.position.x + a.width <= b.position.x) return { sourceHandle: "right", targetHandle: "left" } as const;
+      if (b.position.x + b.width <= a.position.x) return { sourceHandle: "left", targetHandle: "right" } as const;
+      return b.position.y >= a.position.y
+        ? ({ sourceHandle: "bottom", targetHandle: "top" } as const)
+        : ({ sourceHandle: "top", targetHandle: "bottom" } as const);
+    };
+    const keyOf = (from: string, to: string, kind: CommunicationKind) => `auto:${from}>${to}:${kind}`;
+    const saved = new Map<string, DiagramDocument["connections"][number]>();
+    for (const c of doc.connections) {
+      if (c.auto) saved.set(keyOf(c.sourceElementId, c.targetElementId, c.communication), c);
+    }
+
+    const visibleAuto = autoEdges.filter((e) => !hiddenIds.has(e.from) && !hiddenIds.has(e.to));
+    // Arrows between the same two nodes, either way, share a gap: spread their
+    // ends along the side so they run side by side instead of on one line.
+    const lanes = new Map<string, string[]>();
+    for (const e of visibleAuto) {
+      const pair = e.from < e.to ? `${e.from}~${e.to}` : `${e.to}~${e.from}`;
+      lanes.set(pair, [...(lanes.get(pair) ?? []), e.id]);
+    }
+    const laneOffset = (e: (typeof visibleAuto)[number]) => {
+      const pair = e.from < e.to ? `${e.from}~${e.to}` : `${e.to}~${e.from}`;
+      const ids = lanes.get(pair)!.sort();
+      return (ids.indexOf(e.id) + 1) / (ids.length + 1);
+    };
+
+    const derived = visibleAuto.map((e): Edge => {
+      const color = e.typeMismatch ? "var(--error)" : AUTO_COLOR[e.communication];
+      const head = { type: MarkerType.ArrowClosed, width: 16, height: 16, color };
+      const shown = e.names.length > 3 ? [...e.names.slice(0, 3), `+${e.names.length - 3}`] : e.names;
+      const label = shown.join(", ") + (e.typeMismatch ? " ⚠ type mismatch" : "");
+      const live = { color, lineStyle: "dashed" as const, strokeWidth: 1.5, label };
+      const stored = saved.get(e.id);
+
+      if (stored) {
+        // Adjusted once: its own routing, everything else still derived.
+        return {
+          id: stored.id,
+          source: e.from,
+          target: e.to,
+          type: "diagram",
+          reconnectable: false,
+          markerEnd: head,
+          data: {
+            visual: { shape: doc.settings.defaultEdgeShape, ...stored.visual, ...live },
+            label,
+            overrideKey: stored.id,
+          },
+        };
+      }
+
+      const offset = laneOffset(e);
+      const placement = { ...sidesFor(e.from, e.to), sourceOffset: offset, targetOffset: offset };
+      return {
+        id: e.id,
+        source: e.from,
+        target: e.to,
+        type: "diagram",
+        selectable: false,
+        deletable: false,
+        focusable: false,
+        reconnectable: false,
+        markerEnd: head,
+        data: {
+          visual: { shape: doc.settings.defaultEdgeShape, ...live, ...placement },
+          label,
+          overrideKey: e.id,
+          auto: true,
+          // First click saves the routing so the grips have something to move.
+          adopt: () => {
+            const store = useDocumentStore.getState();
+            const id = store.addConnection(e.from, e.to, {
+              communication: e.communication,
+              auto: true,
+              visual: { ...placement },
+            });
+            store.setSelection([id]);
+          },
+        },
+      };
+    });
+    // Under the hand-drawn edges, which stay the ones you can click.
+    return [...derived, ...edges];
+  }, [autoEdges, edges, hiddenIds, doc.nodes, doc.connections, doc.settings.defaultEdgeShape]);
+
+  /**
+   * Package frames live in `nodes` like every other node, so React Flow owns
+   * their selection and drag. Their box is refitted here whenever a member
+   * moves or resizes, and only written when it actually differs, so this
+   * settles instead of feeding itself.
+   */
+  useEffect(() => {
+    setNodes((current) => {
+      const byPkg = new Map<string, Node[]>();
+      for (const n of current) {
+        if (n.type !== "rosNode") continue;
+        const pkgId = (n.data as unknown as NodeCardData).node.packageId;
+        if (pkgId) byPkg.set(pkgId, [...(byPkg.get(pkgId) ?? []), n]);
+      }
+      const wanted = new Map<string, Node>();
+      for (const pkg of doc.packages) {
+        const members = byPkg.get(pkg.id);
+        if (!members?.length || !pkg.visual.showFrame || hiddenIds.has(pkg.id)) continue;
+        let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        for (const m of members) {
+          const card = (m.data as unknown as NodeCardData).node;
+          left = Math.min(left, m.position.x);
+          top = Math.min(top, m.position.y);
+          right = Math.max(right, m.position.x + (m.measured?.width ?? card.visual.width));
+          bottom = Math.max(bottom, m.position.y + (m.measured?.height ?? 120));
+        }
+        const width = Math.round(right - left + FRAME_PADDING * 2);
+        const height = Math.round(bottom - top + FRAME_PADDING * 2 + FRAME_HEADER);
+        const data: PackageFrameData = { pkg, width, height };
+        wanted.set(pkg.id, {
+          id: pkg.id,
+          type: "packageFrame",
+          position: { x: left - FRAME_PADDING, y: top - FRAME_PADDING - FRAME_HEADER },
+          width,
+          height,
+          // Known up front; React Flow's own measuring never needs to run.
+          measured: { width, height },
+          zIndex: -1,
+          dragHandle: ".package-frame-label",
+          data,
+        });
+      }
+      let changed = false;
+      const next: Node[] = [];
+      for (const n of current) {
+        if (n.type !== "packageFrame") {
+          next.push(n);
+          continue;
+        }
+        const want = wanted.get(n.id);
+        wanted.delete(n.id);
+        if (!want) {
+          changed = true;
+          continue;
+        }
+        const d = n.data as PackageFrameData;
+        const same =
+          d.pkg === (want.data as PackageFrameData).pkg &&
+          d.width === want.width && d.height === want.height &&
+          n.position.x === want.position.x && n.position.y === want.position.y;
+        if (same) next.push(n);
+        else {
+          changed = true;
+          next.push({ ...want, selected: n.selected ?? false });
+        }
+      }
+      // New frames go first, so they sit under the cards.
+      if (wanted.size) {
+        changed = true;
+        next.unshift(...wanted.values());
+      }
+      return changed ? next : current;
+    });
+  }, [nodes, doc.packages, hiddenIds]);
+  const frames = useMemo(() => nodes.filter((n) => n.type === "packageFrame"), [nodes]);
+  const framesRef = useRef(frames);
+  framesRef.current = frames;
+
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => setNodes((current) => applyNodeChanges(changes, current)),
     [],
@@ -365,7 +573,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   const onNodeDragStart = useCallback(
     (event: MouseEvent | TouchEvent, node: Node) => {
       altDrag.current = "altKey" in event && event.altKey;
-      const pkg = doc.packages.find((p) => p.id === node.id);
+      const pkg = node.type === "packageFrame" ? doc.packages.find((p) => p.id === node.id) : null;
       if (!pkg) {
         dragOrigin.current = null;
         return;
@@ -374,7 +582,8 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       // parenting would have given us, and it costs about twenty lines.
       dragOrigin.current = {
         id: pkg.id,
-        start: { ...pkg.visual.position },
+        // The frame's own on-screen position: the stored one is never drawn.
+        start: { ...node.position },
         members: doc.nodes.filter((n) => n.packageId === pkg.id).map((n) => n.id),
         moved: false,
       };
@@ -449,6 +658,27 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
           position: { x: Math.round(node.position.x), y: Math.round(node.position.y) },
         }));
       if (!moves.length) return;
+
+      // Dropping a node inside another package's frame moves it into that
+      // package. Its own frame always contains it, so only others count, and a
+      // frame drag (origin set) carries its members rather than re-homing them.
+      if (!origin) {
+        const store = useDocumentStore.getState();
+        for (const n of nodesRef.current) {
+          if (!ids.has(n.id) || n.type !== "rosNode") continue;
+          const card = (n.data as unknown as NodeCardData).node;
+          const cx = n.position.x + (n.measured?.width ?? card.visual.width) / 2;
+          const cy = n.position.y + (n.measured?.height ?? 120) / 2;
+          const into = framesRef.current.find(
+            (f) =>
+              f.id !== card.packageId &&
+              cx >= f.position.x && cx <= f.position.x + (f.width ?? 0) &&
+              cy >= f.position.y && cy <= f.position.y + (f.height ?? 0),
+          );
+          if (into) store.updateNode(n.id, { packageId: into.id });
+        }
+      }
+
       if (altDrag.current) {
         // Alt-drag leaves the original where it was and drops a copy here.
         altDrag.current = false;
@@ -471,7 +701,12 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       // Edge ids share the selection array; the inspector falls through to the
       // edge form for any id that is not an element.
       const lockedIds = useUiStore.getState().locked;
-      const picked = selected.map((n) => n.id);
+      // A package is picked by clicking its frame's name bar, never as part of
+      // a multi-selection: a marquee covers the frame along with its nodes, and
+      // duplicating that would copy the package too, leaving an empty copy behind.
+      const picked = (
+        selected.length > 1 ? selected.filter((n) => n.type !== "packageFrame") : selected
+      ).map((n) => n.id);
       // One node is a direct click and may be locked; several is a marquee,
       // which locked elements sit out of.
       const kept = picked.length > 1 ? picked.filter((id) => !lockedIds.includes(id)) : picked;
@@ -483,7 +718,6 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
         const doc = docRef.current;
         const isElement =
           doc.nodes.some((n) => n.id === current[0]) ||
-          doc.packages.some((p) => p.id === current[0]) ||
           doc.devices.some((d) => d.id === current[0]) ||
           doc.files.some((f) => f.id === current[0]) ||
           doc.annotations.some((a) => a.id === current[0]);
@@ -654,7 +888,7 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   return (
     <ReactFlow
       nodes={nodes}
-      edges={edges}
+      edges={allEdges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
@@ -673,7 +907,10 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       onPaneMouseMove={onPaneMouseMove}
       onPaneContextMenu={(event) => openMenu(event as React.MouseEvent, { kind: "pane" })}
       onNodeContextMenu={(event, node) => openMenu(event, { kind: "node", id: node.id })}
-      onEdgeContextMenu={(event, edge) => openMenu(event, { kind: "edge", id: edge.id })}
+      onEdgeContextMenu={(event, edge) => {
+        if ((edge.data as { auto?: boolean } | undefined)?.auto) return;
+        openMenu(event, { kind: "edge", id: edge.id });
+      }}
       onMove={() => useUiStore.getState().closeMenu()}
       onConnectStart={() => setConnecting(true)}
       onConnectEnd={() => setConnecting(false)}

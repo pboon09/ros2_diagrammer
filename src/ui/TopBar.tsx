@@ -9,6 +9,7 @@ import {
   Home,
   ImageDown,
   Moon,
+  FolderTree,
   Redo2,
   Sun,
   Undo2,
@@ -27,6 +28,7 @@ export function TopBar({
   onExportJson,
   onExportPng,
   onExportMarkdown,
+  onExportWorkspace,
   exportDisabled,
   exportDisabledReason,
 }: {
@@ -38,6 +40,7 @@ export function TopBar({
   onExportJson: () => void;
   onExportPng: () => void;
   onExportMarkdown: () => void;
+  onExportWorkspace: () => void;
   /** Nothing on the canvas: the three export actions have nothing to write. */
   exportDisabled: boolean;
   exportDisabledReason: string;
@@ -205,6 +208,20 @@ export function TopBar({
                   <FileText size={14} />
                 </span>
                 {strings.editor.exportMarkdown}
+              </button>
+              <button
+                className="menu-item"
+                disabled={exportDisabled}
+                title={exportDisabled ? exportDisabledReason : undefined}
+                onClick={() => {
+                  onExportWorkspace();
+                  setExportOpen(false);
+                }}
+              >
+                <span className="menu-icon">
+                  <FolderTree size={14} />
+                </span>
+                {strings.editor.exportWorkspace}
               </button>
             </div>
           )}

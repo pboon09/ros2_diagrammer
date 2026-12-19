@@ -5,16 +5,31 @@ const EDGE_VISUAL_KEYS = [
   "shape",
   "color",
   "strokeWidth",
+  "lineStyle",
   "dashed",
+  "arrowStartStyle",
+  "arrowEndStyle",
   "arrowStart",
   "arrowEnd",
+  "segmentOffsets",
   "waypoints",
   "sourceHandle",
   "targetHandle",
+  "sourceOffset",
+  "targetOffset",
   "label",
   "labelPosition",
   "hidden",
 ] as const satisfies readonly (keyof EdgeVisual)[];
+
+/**
+ * Every EdgeVisual field must be listed above, or JSON export silently drops
+ * it — the routing, head and line-style fields once were. This fails to
+ * compile when a field is added to EdgeVisual and not to the list.
+ */
+type MissingEdgeKeys = Exclude<keyof EdgeVisual, (typeof EDGE_VISUAL_KEYS)[number]>;
+const _everyEdgeKeyListed: [MissingEdgeKeys] extends [never] ? true : MissingEdgeKeys = true;
+void _everyEdgeKeyListed;
 
 /** Every field is optional, so only present keys are written — in a fixed order. */
 const orderedEdgeVisual = (visual: EdgeVisual): EdgeVisual => {
@@ -152,6 +167,7 @@ function canonicalShape(doc: DiagramDocument) {
         "communication",
         "label",
       ]),
+      ...(c.auto ? { auto: true } : {}),
       visual: orderedEdgeVisual(c.visual),
     })),
     customInterfaces: doc.customInterfaces.map((ci) =>

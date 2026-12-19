@@ -126,6 +126,8 @@ interface UiStore {
   conflictedEndpointIds: Set<string>;
   conflictReasons: Record<string, string>;
   highlightEnabled: boolean;
+  /** Draw an arrow between nodes that share a topic, service or action. Never stored in the document. */
+  autoEdgesEnabled: boolean;
 
   arm: (tool: Tool | null, sticky?: boolean) => void;
   disarm: () => void;
@@ -153,6 +155,7 @@ interface UiStore {
   setConflicts: (ids: Set<string>, reasons: Record<string, string>) => void;
   setFocus: (focus: { kind: "endpoint"; id: string } | null) => void;
   toggleHighlight: () => void;
+  toggleAutoEdges: () => void;
   toggleLocked: (ids: string[]) => void;
   isLocked: (id: string) => boolean;
 }
@@ -181,6 +184,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   conflictedEndpointIds: new Set(),
   conflictReasons: {},
   highlightEnabled: localStorage.getItem("ros2diagrammer.highlight") !== "off",
+  autoEdgesEnabled: localStorage.getItem("ros2diagrammer.autoEdges") !== "off",
 
   arm: (tool, sticky = false) => set({ armedTool: tool, stickyTool: sticky }),
   disarm: () => set({ armedTool: null, stickyTool: false }),
@@ -267,6 +271,12 @@ export const useUiStore = create<UiStore>((set, get) => ({
   setConflicts: (conflictedEndpointIds, conflictReasons) =>
     set({ conflictedEndpointIds, conflictReasons }),
   setFocus: (focus) => set({ focus }),
+  toggleAutoEdges: () =>
+    set((s) => {
+      const next = !s.autoEdgesEnabled;
+      localStorage.setItem("ros2diagrammer.autoEdges", next ? "on" : "off");
+      return { autoEdgesEnabled: next };
+    }),
   toggleHighlight: () =>
     set((s) => {
       const next = !s.highlightEnabled;

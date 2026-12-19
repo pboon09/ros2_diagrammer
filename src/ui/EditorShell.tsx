@@ -27,6 +27,8 @@ import {
   Copy,
   CopyPlus,
   Group,
+  Package as PackageIcon,
+  PackageMinus,
   Lock,
   LockOpen,
   MoveHorizontal,
@@ -44,7 +46,12 @@ import {
 } from "lucide-react";
 import { ContextMenu, type MenuItem } from "./ContextMenu.tsx";
 import { alignElements, distributeElements } from "./arrange.js";
-import { ExportImageDialog, ExportJsonDialog, MergeDialog } from "./dialogs.tsx";
+import {
+  ExportImageDialog,
+  ExportJsonDialog,
+  ExportWorkspaceDialog,
+  MergeDialog,
+} from "./dialogs.tsx";
 import { EndpointPalette } from "./EndpointPalette.tsx";
 import { InspectorPanel } from "./InspectorPanel.tsx";
 import {
@@ -59,6 +66,7 @@ import {
   cutElements,
   duplicateElements,
   hasClipboard,
+  nextName,
   pasteClipboard,
 } from "./clipboard.js";
 import { INTERFACE_DRAG_TYPE } from "./InterfacesPanel.tsx";
@@ -130,6 +138,7 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
   const [mergeCandidate, setMergeCandidate] = useState<DiagramDocument | null>(null);
   const [showExport, setShowExport] = useState(false);
   const [showJsonExport, setShowJsonExport] = useState(false);
+  const [showWorkspaceExport, setShowWorkspaceExport] = useState(false);
   const [smallScreen, setSmallScreen] = useState(
     () => window.innerWidth < 768 && localStorage.getItem("ros2diagrammer.smallNotice") !== "seen",
   );
@@ -443,6 +452,26 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
             onSelect: () => distributeElements(targets, "vertical"),
           });
         }
+        const rosTargets = targets.filter((t) => doc.nodes.some((n) => n.id === t));
+        if (rosTargets.length > 1) {
+          items.push({
+            id: "new-package",
+            label: strings.editor.newPackageFromSelection,
+            icon: <PackageIcon size={ICON} />,
+            onSelect: () => {
+              transaction(() => {
+                const store = useDocumentStore.getState();
+                const pkgId = store.addPackage({
+                  name: nextName("new_package", new Set(doc.packages.map((p) => p.name))),
+                });
+                for (const t of rosTargets) store.updateNode(t, { packageId: pkgId });
+              });
+              // Straight into naming it, on the frame's own label.
+              const created = useDocumentStore.getState().doc.packages.at(-1);
+              if (created) setTimeout(() => useUiStore.getState().requestRename(created.id), 50);
+            },
+          });
+        }
         items.push({
           id: "group",
           label: strings.editor.group,
@@ -459,6 +488,19 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
           icon: <Ungroup size={ICON} />,
           shortcut: "⇧⌘G",
           onSelect: () => ui.ungroupElements(targets),
+        });
+      }
+
+      const inPackage = targets.filter((t) => doc.nodes.find((n) => n.id === t)?.packageId);
+      if (inPackage.length) {
+        items.push({
+          id: "leave-package",
+          label: strings.editor.removeFromPackage,
+          icon: <PackageMinus size={ICON} />,
+          onSelect: () =>
+            transaction(() => {
+              for (const t of inPackage) useDocumentStore.getState().updateNode(t, { packageId: null });
+            }),
         });
       }
 
@@ -674,6 +716,7 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
         onExportJson={() => setShowJsonExport(true)}
         onExportPng={() => setShowExport(true)}
         onExportMarkdown={() => exportDocumentMarkdown(doc)}
+        onExportWorkspace={() => setShowWorkspaceExport(true)}
         exportDisabled={visibleElementCount(doc, hiddenIds) === 0}
         exportDisabledReason={
           isEmptyDocument(doc)
@@ -727,6 +770,10 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
             setMergeCandidate(null);
           }}
         />
+      )}
+
+      {showWorkspaceExport && (
+        <ExportWorkspaceDialog doc={doc} onClose={() => setShowWorkspaceExport(false)} />
       )}
 
       {showJsonExport && (
