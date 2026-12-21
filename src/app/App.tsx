@@ -1,26 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { strings } from "./i18n/strings.js";
-import { EditorShell } from "./ui/EditorShell.tsx";
-import { LandingView } from "./ui/LandingView.tsx";
-import { LoadingView } from "./ui/LoadingView.tsx";
-import { PrivacyView } from "./ui/PrivacyView.tsx";
+import { strings } from "../i18n/strings.js";
+import { EditorShell } from "../editor/EditorShell.tsx";
+import { EditorErrorBoundary } from "./EditorErrorBoundary.tsx";
+import { LandingView } from "../pages/LandingView.tsx";
+import { LoadingView } from "../pages/LoadingView.tsx";
+import { PrivacyView } from "../pages/PrivacyView.tsx";
+import { pickScene } from "../pages/scenes/index.ts";
 import {
   loadInterfaceDatabase,
   type InterfaceDatabase,
-} from "./ui/interfaceRegistry.js";
-import { slugify, useRoute } from "./ui/router.js";
+} from "../model/interfaceRegistry.js";
+import { slugify, useRoute } from "./router.js";
 import {
   restoreDocument,
   startAutosave,
   useDocumentStore,
-} from "./store/documentStore.js";
+} from "../store/documentStore.js";
 
-/**
- * Entering the editor always holds here for this long, warm cache or not, so
- * the transition into the workspace reads the same every time. Leaving the
- * editor is instant — the landing page has nothing to load.
- */
-const LOAD_FLOOR_MS = 2000;
+const BAR_SETTLE_MS = 380;
 const LOAD_TIMEOUT_MS = 8000;
 
 export function App() {
@@ -30,22 +27,22 @@ export function App() {
   const [status, setStatus] = useState<string>(strings.loading.interfaces);
   const [failed, setFailed] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const [sceneDone, setSceneDone] = useState(false);
+  const [scene, setScene] = useState(pickScene);
   const documentName = useDocumentStore((s) => s.doc.document.name);
 
   useEffect(() => startAutosave(), []);
 
-  /**
-   * Runs once per visit to a design route. It must not be a dependency-driven
-   * callback: re-creating it when `database` lands would start a second, warm
-   * run that skips the floor and cuts the first run's loading screen short.
-   */
   const started = useRef(false);
 
-  // Leaving the editor arms the loading screen again for the next entry.
   useEffect(() => {
     if (route.kind === "design") return;
     started.current = false;
     setReady(false);
+    setLoaded(false);
+    setSceneDone(false);
+    setScene(pickScene());
     setProgress(0);
   }, [route.kind]);
 
@@ -67,14 +64,9 @@ export function App() {
         await restoreDocument();
         setProgress(1);
 
-        const elapsed = performance.now() - startedAt;
-        if (elapsed < LOAD_FLOOR_MS) {
-          await new Promise((resolve) =>
-            setTimeout(resolve, LOAD_FLOOR_MS - elapsed),
-          );
-        }
+        await new Promise((resolve) => setTimeout(resolve, BAR_SETTLE_MS));
         clearTimeout(timeout);
-        setReady(true);
+        setLoaded(true);
       } catch {
         clearTimeout(timeout);
         setFailed(true);
@@ -84,7 +76,10 @@ export function App() {
     void run();
   }, [route.kind, ready, database]);
 
-  // Renaming the document renames its URL.
+  useEffect(() => {
+    if (loaded && sceneDone) setReady(true);
+  }, [loaded, sceneDone]);
+
   useEffect(() => {
     if (route.kind !== "design" || !ready) return;
     const slug = slugify(documentName);
@@ -97,9 +92,21 @@ export function App() {
 
   if (route.kind === "design") {
     if (!ready) {
-      return <LoadingView status={status} failed={failed} progress={progress} />;
+      return (
+        <LoadingView
+          status={loaded ? strings.loading.ready : status}
+          failed={failed}
+          progress={progress}
+          scene={scene}
+          onSceneDone={() => setSceneDone(true)}
+        />
+      );
     }
-    return <EditorShell database={database} />;
+    return (
+      <EditorErrorBoundary>
+        <EditorShell database={database} />
+      </EditorErrorBoundary>
+    );
   }
 
   return (
