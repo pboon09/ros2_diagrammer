@@ -1,30 +1,21 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import {
-  ArrowLeftRight,
-  ChevronDown,
-  ChevronRight,
-  Mail,
-  Trash2,
-  Workflow,
-  X,
-} from "lucide-react";
-import { strings } from "../i18n/strings.js";
-import { useDocumentStore } from "../store/documentStore.js";
-import type { ImportSummary } from "./interfaceRegistry.js";
+import { ArrowsHorizontal as ArrowLeftRight, ChevronDown, ChevronRight, Email as Mail, Trash as Trash2, Flow as Workflow, Close as X } from "../../components/icons.tsx";
+import { strings } from "../../i18n/strings.js";
+import { useDocumentStore } from "../../store/documentStore.js";
+import type { ImportSummary } from "../../model/interfaceRegistry.js";
 import {
   localPackageImpact,
   removeLocalPackage,
   typeString,
   type InterfaceDatabase,
   type InterfaceEntry,
-} from "./interfaceRegistry.js";
+} from "../../model/interfaceRegistry.js";
 import { IdlView } from "./IdlView.tsx";
-import { ImportInterfacesDialog } from "./ImportInterfacesDialog.tsx";
-import { Button, Segmented } from "./primitives.tsx";
-import { useUiStore } from "./uiStore.js";
+import { ImportInterfacesDialog } from "../../dialogs/ImportInterfacesDialog.tsx";
+import { Button, Segmented } from "../../components/primitives.tsx";
+import { useUiStore } from "../../store/uiStore.js";
 
-/** The two buttons name the roles the selected type can actually take. */
 const INSERT_LABEL = {
   msg: [strings.panels.insertPublisher, strings.panels.insertSubscriber],
   srv: ["+ Service server", "+ Service client"],
@@ -33,11 +24,6 @@ const INSERT_LABEL = {
 
 type Kind = "msg" | "srv" | "action";
 
-/**
- * Every row is the same height, so the virtualizer's fixed estimate is exact and
- * no measurement pass is needed. The IDL preview lives in the docked pane below,
- * never in the list — an expanding row is what left gaps between entries.
- */
 const ROW_HEIGHT = 30;
 
 type Row =
@@ -60,7 +46,6 @@ export function InterfacesPanel({
   const [kind, setKind] = useState<Kind>("msg");
   const [importOpen, setImportOpen] = useState(false);
 
-  /** Names the cost before removing: how many entries, and how many endpoints lose their type. */
   const confirmRemovePackage = async (pkg: string) => {
     if (!database) return;
     const impact = localPackageImpact(
@@ -143,7 +128,6 @@ export function InterfacesPanel({
     out.push({ t: "section", id: "sec-all", label: strings.panels.allTypes });
     for (const pkg of [...byPackage.keys()].sort()) {
       const entries = byPackage.get(pkg)!;
-      // A search expands only the packages that matched; clearing it collapses again.
       const open = term ? true : expanded.has(pkg);
       out.push({ t: "header", id: `h-${pkg}`, pkg, count: entries.length, open });
       if (!open) continue;

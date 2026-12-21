@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Info, XCircle } from "lucide-react";
+import { Checkmark, Warning as AlertTriangle, Info, ErrorIcon as XCircle } from "../components/icons.tsx";
+import { Segmented } from "../components/primitives.tsx";
 import { strings } from "../i18n/strings.js";
-import { useUiStore } from "../ui/uiStore.js";
-import { validate, type Problem } from "../validate.js";
+import { useUiStore } from "../store/uiStore.js";
+import { validate, type Problem } from "../validate/validate.js";
 import type { DiagramDocument } from "../model/types.js";
-import type { InterfaceDatabase } from "../ui/interfaceRegistry.js";
+import type { InterfaceDatabase } from "../model/interfaceRegistry.js";
 import { useDocumentStore } from "../store/documentStore.js";
 
 const severityIcon = {
@@ -19,15 +20,12 @@ const severityColor: Record<Problem["severity"], string> = {
   info: "var(--text-muted)",
 };
 
-/** Debounced 300 ms so it never blocks typing. */
 export function useProblems(doc: DiagramDocument, database: InterfaceDatabase | null) {
   const [problems, setProblems] = useState<Problem[]>([]);
   useEffect(() => {
     const timer = setTimeout(() => {
       const found = validate(doc, database);
       setProblems(found);
-      // The rows the canvas and inspector underline come straight from here,
-      // so an indicator can never disagree with the Problems list.
       const ids = new Set<string>();
       const reasons: Record<string, string> = {};
       for (const problem of found) {
@@ -45,72 +43,57 @@ export function useProblems(doc: DiagramDocument, database: InterfaceDatabase | 
 
 export function Problems({ problems }: { problems: Problem[] }) {
   const setSelection = useDocumentStore((s) => s.setSelection);
-  const updateSettings = useDocumentStore((s) => s.updateSettings);
-  const enabled = useDocumentStore((s) => s.doc.settings.validationsEnabled);
-  const rules = ["V07", "V08", "V09", "V12", "V17"] as const;
+  const [filter, setFilter] = useState<"all" | "error" | "warning">("all");
+  const shown = problems.filter((p) => filter === "all" || p.severity === filter);
+  const errors = problems.filter((p) => p.severity === "error").length;
+  const warnings = problems.filter((p) => p.severity === "warning").length;
 
   return (
-    <div className="flex flex-col h-full text-[13px]">
-      <div className="flex flex-wrap gap-1 mb-2">
-        {rules.map((rule) => (
-          <button
-            key={rule}
-            className="btn py-0 text-[13px]"
-            style={{ opacity: enabled[rule] === false ? 0.45 : 1 }}
-            onClick={() =>
-              updateSettings({
-                validationsEnabled: { ...enabled, [rule]: enabled[rule] === false },
-              })
-            }
-          >
-            {strings.rules[rule]}
-          </button>
-        ))}
+    <div className="flex flex-col h-full min-h-0">
+      <div className="problem-filters">
+        <Segmented
+          label="Show"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: `All ${problems.length}` },
+            { value: "error", label: `Errors ${errors}` },
+            { value: "warning", label: `Warnings ${warnings}` },
+          ]}
+        />
       </div>
-      <ul className="overflow-auto">
-        {problems.map((problem) => (
-          <li
-            key={problem.id}
-            className="py-1.5 border-b"
-            style={{ borderColor: "var(--border)" }}
-          >
-            <button
-              className="text-left w-full"
-              onClick={() => problem.elementId && setSelection([problem.elementId])}
-            >
-              {(() => {
-                const Icon = severityIcon[problem.severity];
-                return (
-                  <Icon
-                    size={14}
-                    style={{
-                      color: severityColor[problem.severity],
-                      display: "inline",
-                      verticalAlign: "-2px",
-                      marginRight: 6,
-                    }}
-                  />
-                );
-              })()}
-              <span
-                className="rule-name"
-                style={{ color: severityColor[problem.severity] }}
+      {shown.length === 0 ? (
+        <div className="empty-state">
+          <Checkmark size={24} style={{ color: "var(--success)" }} />
+          {problems.length === 0 ? "No problems found." : "Nothing in this filter."}
+          <span className="subtle" style={{ fontSize: 12 }}>
+            Choose which checks run under Checks in the diagram properties.
+          </span>
+        </div>
+      ) : (
+        <div className="problem-list" role="list">
+          {shown.map((problem) => {
+            const Icon = severityIcon[problem.severity];
+            return (
+              <button
+                key={problem.id}
+                role="listitem"
+                className="problem-item"
+                onClick={() => problem.elementId && setSelection([problem.elementId])}
               >
-                {strings.rules[problem.rule]}
-              </span>
-              <div>{problem.message}</div>
-              {problem.hint && (
-                <div style={{ color: "var(--text-muted)", marginTop: 2 }}>
-                  {problem.hint}
-                </div>
-              )}
-            </button>
-          </li>
-        ))}
-        {problems.length === 0 && (
-          <li style={{ color: "var(--text-muted)" }}>No problems.</li>
-        )}
-      </ul>
+                <Icon size={16} style={{ color: severityColor[problem.severity], flex: "0 0 auto", marginTop: 1 }} />
+                <span className="min-w-0">
+                  <span className="rule-name">
+                    {strings.rules[problem.rule]} <span className="kbd">{problem.rule}</span>
+                  </span>
+                  <p>{problem.message}</p>
+                  {problem.hint && <p>{problem.hint}</p>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

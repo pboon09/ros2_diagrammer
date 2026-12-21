@@ -1,9 +1,5 @@
 import { Fragment } from "react";
 
-/**
- * ROS 2 IDL is a line grammar, so a per-line split beats a real tokeniser:
- *   `# comment`, `type[] name`, `type NAME=value`, `---` service separator.
- */
 function renderLine(line: string, key: number) {
   const commentAt = line.indexOf("#");
   const code = commentAt >= 0 ? line.slice(0, commentAt) : line;
@@ -72,7 +68,6 @@ export function IdlView({
   definition: string;
   style?: React.CSSProperties;
 }) {
-  // Blank lines are preserved: split keeps the empty strings between them.
   return (
     <pre className="idl inset" style={{ borderRadius: 6, padding: 8, ...style }}>
       {definition.split("\n").map(renderLine)}

@@ -1,20 +1,11 @@
-import {
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
-  Bold,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  Italic,
-  Underline,
-} from "lucide-react";
+import { TextAlignCenter as AlignCenter, TextAlignLeft as AlignLeft, TextAlignRight as AlignRight, TextBold as Bold, TextMiddle as AlignVerticalJustifyCenter, TextBottom as AlignVerticalJustifyEnd, TextTop as AlignVerticalJustifyStart, TextItalic as Italic, TextUnderline as Underline } from "../../components/icons.tsx";
 import type { ComponentType } from "react";
-import { strings } from "../i18n/strings.js";
-import { ColorPicker } from "../ui/ColorPicker.tsx";
+import { strings } from "../../i18n/strings.js";
+import { ColorPicker } from "../../components/ColorPicker.tsx";
+import { PropRow } from "../../components/primitives.tsx";
 
 export type LineStyle = "solid" | "dashed" | "dotted";
 
-/** Each icon draws the line style it selects, so no words are needed. */
 const lineIcon = (dash: string) =>
   function LineIcon({ size = 16 }: { size?: number }) {
     return (
@@ -37,7 +28,6 @@ const SolidIcon = lineIcon("");
 const DashedIcon = lineIcon("5 3");
 const DottedIcon = lineIcon("0.1 3");
 
-/** One 28px icon row, joined by hairlines, with the active state filled. */
 export function IconGroup<T extends string>({
   value,
   onChange,
@@ -68,7 +58,6 @@ export function IconGroup<T extends string>({
   );
 }
 
-/** Same as IconGroup but each button toggles on its own. */
 export function IconToggles({
   options,
   label,
@@ -102,9 +91,9 @@ export const HORIZONTAL_OPTIONS = [
 ];
 
 export const VERTICAL_OPTIONS = [
-  { value: "top" as const, icon: ChevronsUpDown, label: strings.editor.alignTop },
-  { value: "middle" as const, icon: AlignCenter, label: strings.editor.alignMiddle },
-  { value: "bottom" as const, icon: ChevronsDownUp, label: strings.editor.alignBottom },
+  { value: "top" as const, icon: AlignVerticalJustifyStart, label: strings.editor.alignTop },
+  { value: "middle" as const, icon: AlignVerticalJustifyCenter, label: strings.editor.alignMiddle },
+  { value: "bottom" as const, icon: AlignVerticalJustifyEnd, label: strings.editor.alignBottom },
 ];
 
 export function TextStyleToolbar({
@@ -140,12 +129,6 @@ export function TextStyleToolbar({
   );
 }
 
-/**
- * Font size, colour and both alignment axes — the text controls a device and a
- * file share. Deliberately without bold, italic and underline: those belong to
- * text annotations only.
- */
-/** Each icon draws the head it selects, so the choice needs no words. */
 const arrowIcon = (kind: "none" | "open" | "filled") =>
   function ArrowIcon({ size = 16 }: { size?: number }) {
     return (
@@ -199,12 +182,8 @@ export function TextControls({
   onVertical: (next: "top" | "middle" | "bottom") => void;
 }) {
   return (
-    <div className="insp-field">
-      <span className="panel-heading">{strings.panels.textStyle}</span>
-      <div className="insp-row mb-2">
-        <label className="insp-value" style={{ color: "var(--text-muted)" }}>
-          {strings.panels.fontSize}
-        </label>
+    <>
+      <PropRow label={strings.panels.fontSize}>
         <input
           className="field"
           type="number"
@@ -215,11 +194,11 @@ export function TextControls({
           value={fontSize}
           onChange={(event) => onFontSize(Number(event.target.value) || 13)}
         />
-      </div>
-      <div className="toolbar-row mb-2">
+      </PropRow>
+      <PropRow label="Colour">
         <ColorPicker value={color} onChange={onColor} />
-      </div>
-      <div className="toolbar-row">
+      </PropRow>
+      <PropRow label={strings.panels.align}>
         <IconGroup<"left" | "center" | "right">
           label={strings.panels.align}
           value={horizontal}
@@ -227,20 +206,16 @@ export function TextControls({
           options={HORIZONTAL_OPTIONS}
         />
         <IconGroup<"top" | "middle" | "bottom">
-          label={strings.editor.align}
+          label={strings.panels.align}
           value={vertical}
           onChange={onVertical}
           options={VERTICAL_OPTIONS}
         />
-      </div>
-    </div>
+      </PropRow>
+    </>
   );
 }
 
-/**
- * The one styling section shared by shape frames, arrows, files and devices, so
- * the four cannot drift apart.
- */
 export function AppearanceSection({
   color,
   onColor,
@@ -259,17 +234,13 @@ export function AppearanceSection({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="insp-field">
-      <span className="panel-heading">{strings.panels.appearance}</span>
+    <>
       {color !== undefined && onColor && (
-        <div className="toolbar-row mb-2">
+        <PropRow label="Colour">
           <ColorPicker value={color} onChange={onColor} />
-        </div>
+        </PropRow>
       )}
-      <div className="insp-row mb-2">
-        <label className="insp-value" style={{ color: "var(--text-muted)" }}>
-          {strings.panels.strokeWidth}
-        </label>
+      <PropRow label={strings.panels.strokeWidth}>
         <input
           className="field"
           type="number"
@@ -280,18 +251,20 @@ export function AppearanceSection({
           value={strokeWidth}
           onChange={(event) => onStrokeWidth(Number(event.target.value) || 1)}
         />
-      </div>
-      <IconGroup<LineStyle>
-        label={strings.panels.lineStyle}
-        value={lineStyle}
-        onChange={onLineStyle}
-        options={[
-          { value: "solid", icon: SolidIcon, label: strings.panels.solid },
-          { value: "dashed", icon: DashedIcon, label: strings.panels.dashed },
-          { value: "dotted", icon: DottedIcon, label: strings.panels.dotted },
-        ]}
-      />
+      </PropRow>
+      <PropRow label={strings.panels.lineStyle}>
+        <IconGroup<LineStyle>
+          label={strings.panels.lineStyle}
+          value={lineStyle}
+          onChange={onLineStyle}
+          options={[
+            { value: "solid", icon: SolidIcon, label: strings.panels.solid },
+            { value: "dashed", icon: DashedIcon, label: strings.panels.dashed },
+            { value: "dotted", icon: DottedIcon, label: strings.panels.dotted },
+          ]}
+        />
+      </PropRow>
       {children}
-    </div>
+    </>
   );
 }

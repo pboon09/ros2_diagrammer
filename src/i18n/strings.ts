@@ -1,4 +1,3 @@
-/** Every user-facing string lives here so a Thai translation needs no component edits. */
 export const strings = {
   appName: "ROS2 Diagrammer",
   tagline: "Design your ROS2 system before you build it.",
@@ -56,6 +55,7 @@ export const strings = {
     workspace: "Restoring your workspace…",
     fonts: "Preparing fonts…",
     failed: "Loading is taking too long. Reload the page to try again.",
+    ready: "Workspace ready",
   },
   editor: {
     untitled: "Untitled diagram",
@@ -227,6 +227,11 @@ export const strings = {
     V09: "Duplicate endpoint",
     V12: "Node has no package",
     V17: "Local type differs from bundled",
+    V18: "Incompatible QoS",
+    V19: "Invalid parameter name",
+    V20: "Remapping problem",
+    V21: "Component must be C++",
+    V22: "Invalid QoS depth",
   },
   roles: {
     publisher: "Publishers",

@@ -1,8 +1,8 @@
 import { useMemo } from "react";
-import { strings } from "../i18n/strings.js";
-import { resolveEndpointName } from "../model/resolve.js";
-import type { DiagramDocument, Endpoint, EndpointRole } from "../model/types.js";
-import { COMPATIBLE_ROLES } from "../flow/roles.js";
+import { strings } from "../../i18n/strings.js";
+import { finalEndpointName } from "../../model/resolve.js";
+import type { DiagramDocument, Endpoint, EndpointRole } from "../../model/types.js";
+import { COMPATIBLE_ROLES } from "../../canvas/roles.js";
 
 export interface TopicSuggestion {
   name: string;
@@ -11,10 +11,6 @@ export interface TopicSuggestion {
   publisher: string;
 }
 
-/**
- * What the other side of this role already offers: a subscriber sees published
- * topics, a publisher sees subscribed ones, a client sees existing servers.
- */
 export function useTopicSuggestions(
   doc: DiagramDocument,
 ): Partial<Record<EndpointRole, TopicSuggestion[]>> {
@@ -39,12 +35,11 @@ function collect(doc: DiagramDocument, role: EndpointRole): TopicSuggestion[] {
       const pkg = node.packageId
         ? (doc.packages.find((p) => p.id === node.packageId) ?? null)
         : null;
-      const resolved = resolveEndpointName(endpoint, node, pkg);
+      const resolved = finalEndpointName(endpoint, node, pkg);
       const key = `${resolved}|${endpoint.interface}`;
       if (seen.has(key)) continue;
       seen.add(key);
       out.push({
-        // Absolute, so the pair resolves to one name and connects at once.
         name: resolved,
         scope: "absolute",
         interfaceType: endpoint.interface,

@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { strings } from "../i18n/strings.js";
-import type { EndpointRole } from "../model/types.js";
+import { strings } from "../../i18n/strings.js";
+import type { EndpointRole } from "../../model/types.js";
 import {
   KIND_FOR_ROLE,
   searchInterfaces,
   typeString,
   type InterfaceDatabase,
-} from "../ui/interfaceRegistry.js";
+} from "../../model/interfaceRegistry.js";
 
 export interface InterfacePickerProps {
   database: InterfaceDatabase | null;
@@ -17,11 +17,6 @@ export interface InterfacePickerProps {
   onClose: () => void;
 }
 
-/**
- * One field, matches only, nothing before the user types. It lives inside the
- * 280px inspector, so the list is width-bounded and flips above the field when
- * it would otherwise run past the bottom of the window.
- */
 export function InterfacePicker({
   database,
   role,
