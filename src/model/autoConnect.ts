@@ -1,4 +1,4 @@
-import { resolveEndpointName } from "./resolve.js";
+import { finalEndpointName } from "./resolve.js";
 import type {
   CommunicationKind,
   DiagramDocument,
@@ -27,10 +27,6 @@ const PAIRS: ReadonlyArray<
   ["actionClient", "actionServer", "action"],
 ];
 
-/**
- * Naive on purpose: N sources x M targets on one resolved name yields N*M edges,
- * which is what a topic feeding three nodes should look like.
- */
 export function computeDerivedEdges(
   doc: Pick<DiagramDocument, "endpoints" | "nodes" | "packages" | "settings">,
 ): DerivedEdge[] {
@@ -42,7 +38,7 @@ export function computeDerivedEdges(
     const node = nodesById.get(ep.nodeId);
     if (!node) continue;
     const pkg = node.packageId ? packagesById.get(node.packageId) : null;
-    const resolved = resolveEndpointName(ep, node, pkg);
+    const resolved = finalEndpointName(ep, node, pkg);
     let byRole = byName.get(resolved);
     if (!byRole) byName.set(resolved, (byRole = new Map()));
     const bucket = byRole.get(ep.role);
@@ -82,18 +78,11 @@ export function computeDerivedEdges(
   return edges;
 }
 
-/**
- * One drawn arrow per direction and kind: everything planner publishes to base
- * is one arrow, what base publishes back is another, and a service between the
- * same two nodes is a third. Two-headed arrows hid who receives what.
- */
 export interface AutoEdge {
   id: string;
-  /** Data flows from → to: publisher → subscriber, client → server. */
   from: string;
   to: string;
   communication: CommunicationKind;
-  /** Every shared name, sorted. */
   names: string[];
   typeMismatch: boolean;
 }
@@ -105,7 +94,6 @@ export function computeAutoEdges(
   for (const edge of computeDerivedEdges(doc)) {
     const from = edge.sourceNodeId;
     const to = edge.targetNodeId;
-    // A node that publishes and subscribes one topic is not drawn as a loop.
     if (from === to) continue;
     const id = `auto:${from}>${to}:${edge.communication}`;
     let entry = byKey.get(id);

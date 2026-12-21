@@ -1,15 +1,12 @@
-import { overrideKey } from "./types.js";
-import type { DiagramDocument, EdgeOverrides, Vec2 } from "./types.js";
+import type { DiagramDocument, Vec2 } from "./types.js";
 
 export interface MergeOptions {
-  /** Vertical gap between the existing content and the incoming content. */
   gap?: number;
   newId: (prefix: string) => string;
 }
 
 const ROS_TOKEN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
-/** carver_controller -> carver_controller_2 -> carver_controller_3 */
 export function deduplicateName(name: string, taken: ReadonlySet<string>): string {
   if (!taken.has(name)) return name;
   const base = name.replace(/_(\d+)$/, "");
@@ -30,10 +27,6 @@ function contentBottom(doc: DiagramDocument): number {
   return Math.max(...boxes.map((b) => b.position.y + b.height));
 }
 
-/**
- * Merges `incoming` into `base`. Every incoming id is remapped, so merging a
- * document into itself is a valid operation and duplicates nothing.
- */
 export function mergeDocuments(
   base: DiagramDocument,
   incoming: DiagramDocument,
@@ -88,6 +81,7 @@ export function mergeDocuments(
   const files = incoming.files.map((f) => ({
     ...f,
     id: remap("file")(f.id),
+    packageId: f.packageId ? mapped(f.packageId) : null,
     visual: { ...f.visual, position: shift(f.visual.position) },
   }));
   const annotations = incoming.annotations.map((a) => ({
@@ -109,7 +103,6 @@ export function mergeDocuments(
     conn.sourceElementId = mapped(conn.sourceElementId) as string;
     conn.targetElementId = mapped(conn.targetElementId) as string;
   }
-
 
   return {
     ...base,

@@ -22,16 +22,10 @@ const EDGE_VISUAL_KEYS = [
   "hidden",
 ] as const satisfies readonly (keyof EdgeVisual)[];
 
-/**
- * Every EdgeVisual field must be listed above, or JSON export silently drops
- * it — the routing, head and line-style fields once were. This fails to
- * compile when a field is added to EdgeVisual and not to the list.
- */
 type MissingEdgeKeys = Exclude<keyof EdgeVisual, (typeof EDGE_VISUAL_KEYS)[number]>;
 const _everyEdgeKeyListed: [MissingEdgeKeys] extends [never] ? true : MissingEdgeKeys = true;
 void _everyEdgeKeyListed;
 
-/** Every field is optional, so only present keys are written — in a fixed order. */
 const orderedEdgeVisual = (visual: EdgeVisual): EdgeVisual => {
   const out: Record<string, unknown> = {};
   for (const key of EDGE_VISUAL_KEYS) {
@@ -40,7 +34,6 @@ const orderedEdgeVisual = (visual: EdgeVisual): EdgeVisual => {
   return out as EdgeVisual;
 };
 
-/** Positions are integers at the store boundary; this is the second line of defence. */
 export const roundVec = (v: Vec2): Vec2 => ({
   x: Math.round(v.x),
   y: Math.round(v.y),
@@ -58,10 +51,6 @@ const sortedRecord = <T>(record: Record<string, T>): Record<string, T> => {
   return out;
 };
 
-/**
- * Endpoints keep the order the user gave them inside each (node, role) run;
- * only the runs themselves are ordered, so the file reads node-by-node.
- */
 export function orderEndpoints(doc: DiagramDocument): Endpoint[] {
   const nodeRank = new Map(doc.nodes.map((n, i) => [n.id, i]));
   const roleRank = new Map(ENDPOINT_ROLES.map((r, i) => [r, i]));
@@ -80,8 +69,7 @@ export function orderEndpoints(doc: DiagramDocument): Endpoint[] {
     .map((entry) => entry.endpoint);
 }
 
-/** Drops override entries whose endpoints no longer exist. Export path only. */
-export 
+export
 function canonicalShape(doc: DiagramDocument) {
   return {
     $schema: "https://ros2diagrammer.app/schema/v1.json",
@@ -105,7 +93,17 @@ function canonicalShape(doc: DiagramDocument) {
       "gridSize",
       "enabledInterfacePackages",
       "validationsEnabled",
+      ...(doc.settings.lineArrows ? (["lineArrows"] as const) : []),
     ]),
+    ...(doc.lineLayout &&
+    (Object.keys(doc.lineLayout.sides).length || Object.keys(doc.lineLayout.routes).length)
+      ? {
+          lineLayout: {
+            sides: sortedRecord(doc.lineLayout.sides),
+            routes: sortedRecord(doc.lineLayout.routes),
+          },
+        }
+      : {}),
     packages: doc.packages.map((p) => ({
       ...pick(p, [
         "id",
@@ -136,6 +134,10 @@ function canonicalShape(doc: DiagramDocument) {
         "language",
         "parameters",
       ]),
+      ...(n.kind !== undefined ? { kind: n.kind } : {}),
+      ...(n.remappings !== undefined
+        ? { remappings: n.remappings.map((r) => pick(r, ["id", "from", "to"])) }
+        : {}),
       visual: {
         position: roundVec(n.visual.position),
         width: n.visual.width,
@@ -144,15 +146,19 @@ function canonicalShape(doc: DiagramDocument) {
         collapsed: n.visual.collapsed,
       },
     })),
-    endpoints: orderEndpoints(doc).map((e) =>
-      pick(e, ["id", "nodeId", "role", "name", "nameScope", "interface", "note"]),
-    ),
+    endpoints: orderEndpoints(doc).map((e) => ({
+      ...pick(e, ["id", "nodeId", "role", "name", "nameScope", "interface", "note"]),
+      ...(e.qos !== undefined
+        ? { qos: pick(e.qos, ["preset", "reliability", "durability", "history", "depth"]) }
+        : {}),
+    })),
     devices: doc.devices.map((d) => ({
       ...pick(d, ["id", "name", "category", "description", "imageAssetId"]),
       visual: { ...d.visual, position: roundVec(d.visual.position) },
     })),
     files: doc.files.map((f) => ({
       ...pick(f, ["id", "name", "fileType", "description"]),
+      ...(f.packageId ? { packageId: f.packageId } : {}),
       visual: { ...f.visual, position: roundVec(f.visual.position) },
     })),
     annotations: doc.annotations.map((a) => ({
@@ -177,7 +183,6 @@ function canonicalShape(doc: DiagramDocument) {
   };
 }
 
-/** Stable, diffable, byte-identical for an unchanged document. */
 export function writeCanonical(doc: DiagramDocument): string {
   return JSON.stringify(canonicalShape(doc), null, 2) + "\n";
 }

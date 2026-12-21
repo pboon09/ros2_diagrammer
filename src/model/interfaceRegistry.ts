@@ -6,9 +6,7 @@ export interface InterfaceEntry {
   kind: "msg" | "srv" | "action";
   name: string;
   definition: string;
-  /** True when the entry came from the user's own workspace export. */
   local: boolean;
-  /** Set when a local entry shadows a bundled one whose text differs (V17). */
   divergesFromBundled?: boolean;
 }
 
@@ -55,7 +53,6 @@ function assemble(
       local: true,
     };
     const shadowed = bundledByKey.get(row.key);
-    // V17: a local copy whose text differs is usually a fork or a stale build.
     if (shadowed && shadowed.definition.trim() !== row.definition.trim()) {
       entry.divergesFromBundled = true;
     }
@@ -92,11 +89,9 @@ export interface ImportSummary {
   diverging: number;
   packages: string[];
   byKind: { msg: number; srv: number; action: number };
-  /** Packages holding at least one type that shadows a bundled one. */
   shadowedPackages: string[];
 }
 
-/** Ingests the output of tools/export-my-interfaces.py. */
 export async function importLocalDatabase(json: string): Promise<ImportSummary> {
   const parsed = JSON.parse(json) as {
     entries?: { package: string; kind: string; name: string; definition: string }[];
@@ -159,7 +154,6 @@ const KIND_OF: Record<string, "msg" | "srv" | "action"> = {
   action: "action",
 };
 
-/** `<pkg>/msg/Foo.msg` — the directory above the file names its kind. */
 function classify(path: string): { kind: "msg" | "srv" | "action"; name: string } | null {
   const parts = path.split("/");
   const file = parts.pop() ?? "";
@@ -175,11 +169,6 @@ function classify(path: string): { kind: "msg" | "srv" | "action"; name: string 
 const packageNameFrom = (xml: string): string | null =>
   /<name>\s*([^<\s]+)\s*<\/name>/.exec(xml)?.[1] ?? null;
 
-/**
- * Turns a dropped folder into packages. A package.xml names its package, and
- * every msg/srv/action file beneath that directory belongs to it, so several
- * packages in one drop all register.
- */
 export async function scanPackageFolder(
   files: { path: string; read: () => Promise<string> }[],
 ): Promise<FolderScan> {
@@ -189,7 +178,6 @@ export async function scanPackageFolder(
     const name = packageNameFrom(await file.read());
     if (name) roots.push({ dir: file.path.slice(0, -"package.xml".length), name });
   }
-  // Deepest first, so a nested package claims its own files.
   roots.sort((a, b) => b.dir.length - a.dir.length);
 
   const byPackage = new Map<string, FolderScan["packages"][number]>();
@@ -213,14 +201,12 @@ export async function scanPackageFolder(
   return { packages: [...byPackage.values()].sort((a, b) => (a.name < b.name ? -1 : 1)) };
 }
 
-/** Commits a scan, reusing the JSON path so the reporting is identical. */
 export function importScannedFolder(scan: FolderScan): Promise<ImportSummary> {
   return importLocalDatabase(
     JSON.stringify({ entries: scan.packages.flatMap((p) => p.entries), distro: "folder" }),
   );
 }
 
-/** What deleting a local package would cost, so the user can be told first. */
 export function localPackageImpact(
   database: InterfaceDatabase,
   doc: { endpoints: { interface: string }[] },
@@ -232,11 +218,6 @@ export function localPackageImpact(
   return { entries: entries.length, usedBy };
 }
 
-/**
- * Removes every locally imported entry of one package. Endpoints keep their
- * type string, so they degrade to "unknown interface" rather than breaking the
- * document; a bundled type of the same name reappears underneath.
- */
 export async function removeLocalPackage(pkg: string): Promise<number> {
   const rows = await db.localInterfaces.where("package").equals(pkg).toArray();
   await db.localInterfaces.bulkDelete(rows.map((row) => row.key));
@@ -244,10 +225,6 @@ export async function removeLocalPackage(pkg: string): Promise<number> {
   return rows.length;
 }
 
-/**
- * One type, typed in by hand, for a user with no workspace to export from. It
- * lands in the same table an import writes to, so it is searchable at once.
- */
 export async function addLocalInterface(entry: {
   package: string;
   kind: "msg" | "srv" | "action";
@@ -283,8 +260,6 @@ export function searchInterfaces(
     e.kind === kind && (allowed.size === 0 || allowed.has(e.package) || e.local);
   if (!query.trim()) return database.entries.filter(inScope).slice(0, limit);
   const term = query.trim().toLowerCase();
-  // Fuse ranks well but its fuzziness lets "Statistic" answer "Twist", so the
-  // hit has to actually contain what was typed.
   const contains = (e: InterfaceEntry) => entryKey(e).toLowerCase().includes(term);
   return database.fuse
     .search(query)

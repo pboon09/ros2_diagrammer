@@ -15,11 +15,25 @@ const endpointRole = z.enum([
 ]);
 
 const sectionVisibility = z.enum(["auto", "always", "never"]);
-// Old documents name shapes that no longer exist; they all open as step now.
 const edgeShape = z.enum(["straight", "step", "smoothstep", "bezier"]).transform(() => "step" as const);
 const handleSide = z.enum(["auto", "left", "right", "top", "bottom"]);
 
 const arrowStyle = z.enum(["none", "open", "filled"]);
+
+const qosProfile = z.object({
+  preset: z.enum([
+    "default",
+    "sensor_data",
+    "services_default",
+    "parameters",
+    "system_default",
+    "custom",
+  ]),
+  reliability: z.enum(["reliable", "best_effort"]),
+  durability: z.enum(["volatile", "transient_local"]),
+  history: z.enum(["keep_last", "keep_all"]),
+  depth: z.number(),
+});
 
 const edgeVisual = z
   .object({
@@ -90,7 +104,14 @@ export const diagramDocumentSchema = z.object({
     gridSize: z.number(),
     enabledInterfacePackages: z.array(z.string()),
     validationsEnabled: z.record(z.boolean()),
+    lineArrows: z.enum(["flow", "both", "none"]).optional(),
   }),
+  lineLayout: z
+    .object({
+      sides: z.record(z.enum(["left", "right"])),
+      routes: z.record(z.array(vec2)).default({}),
+    })
+    .optional(),
   packages: z.array(
     z.object({
       id: z.string(),
@@ -118,7 +139,7 @@ export const diagramDocumentSchema = z.object({
       nodeName: z.string(),
       namespaceOverride: z.string().nullable(),
       description: z.string(),
-      language: z.enum(["python", "cpp", "both"]),
+      language: z.preprocess((value) => (value === "both" ? "cpp" : value), z.enum(["python", "cpp"])),
       parameters: z.array(
         z.object({
           id: z.string(),
@@ -128,6 +149,10 @@ export const diagramDocumentSchema = z.object({
           description: z.string(),
         }),
       ),
+      kind: z.enum(["regular", "lifecycle", "component"]).optional(),
+      remappings: z
+        .array(z.object({ id: z.string(), from: z.string(), to: z.string() }))
+        .optional(),
       visual: z.object({
         position: vec2,
         width: z.number(),
@@ -146,6 +171,7 @@ export const diagramDocumentSchema = z.object({
       nameScope: z.enum(["relative", "absolute", "private"]),
       interface: z.string(),
       note: z.string(),
+      qos: qosProfile.optional(),
     }),
   ),
   devices: z.array(
@@ -167,6 +193,7 @@ export const diagramDocumentSchema = z.object({
   files: z.array(
     z.object({
       id: z.string(),
+      packageId: z.string().nullable().optional(),
       name: z.string(),
       fileType: z.string(),
       description: z.string(),
@@ -181,7 +208,6 @@ export const diagramDocumentSchema = z.object({
   annotations: z.array(
     z.object({
       id: z.string(),
-      // "arrow" is accepted so an older document still loads; it is dropped.
       kind: z.enum(["text", "image", "frame", "arrow"]),
       text: z.string(),
       imageAssetId: z.string().nullable(),
@@ -216,7 +242,6 @@ export const diagramDocumentSchema = z.object({
       auto: z.boolean().optional(),
     }),
   ),
-  /** Retired. Read only so an old file can be migrated into connections[]. */
   edgeOverrides: z.record(edgeVisual).optional(),
   customInterfaces: z.array(
     z.object({
@@ -242,7 +267,6 @@ export interface ReadFailure {
   message: string;
 }
 
-/** Parses and validates. Returns actionable paths, never a stack trace. */
 export function readDocument(
   json: string,
 ): { ok: true; document: DiagramDocument } | { ok: false; errors: ReadFailure[] } {
@@ -270,15 +294,9 @@ export function readDocument(
 
 type MigratableDocument = DiagramDocument & { edgeOverrides?: EdgeOverrides };
 
-/**
- * Node-to-node lines and free arrows were removed: relationships are read by
- * highlighting now, and there are no floating arrows. Old documents still open;
- * these entries are dropped, once, with a note in the console.
- */
 function dropRetiredShapes(doc: DiagramDocument): DiagramDocument {
   const nodeIds = new Set(doc.nodes.map((n) => n.id));
   const connections = doc.connections.filter(
-    // An automatic arrow's saved routing is the one node-to-node edge kept.
     (c) => c.auto === true || !(nodeIds.has(c.sourceElementId) && nodeIds.has(c.targetElementId)),
   );
   const annotations = doc.annotations.filter(
@@ -294,12 +312,6 @@ function dropRetiredShapes(doc: DiagramDocument): DiagramDocument {
   return { ...doc, connections, annotations };
 }
 
-/**
- * Edges used to be computed from matching topic names, with only the user's
- * visual tweaks persisted under edgeOverrides. Drawing is manual now, so an old
- * file is paired once more with the retired logic and the result is written out
- * as real connections — the diagram opens looking exactly as it did.
- */
 function migrate(doc: MigratableDocument): DiagramDocument {
   const { edgeOverrides, ...rest } = doc;
   const dropped = dropRetiredShapes(rest);
@@ -321,6 +333,5 @@ function migrate(doc: MigratableDocument): DiagramDocument {
     };
   });
 
-  // An override on a pair the naming no longer produces is dropped with it.
   return { ...rest, connections: migrated } as DiagramDocument;
 }

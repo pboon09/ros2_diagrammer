@@ -18,10 +18,6 @@ export const ENDPOINT_ROLES: readonly EndpointRole[] = [
 export type NameScope = "relative" | "absolute" | "private";
 export type SectionVisibility = "auto" | "always" | "never";
 export type CommunicationKind = "topic" | "service" | "action" | "physical";
-/**
- * Orthogonal only. Curved routing through arbitrary points needs spline work
- * that kept breaking; a list of horizontal and vertical segments does not.
- */
 export type EdgeShape = "step";
 export type HandleSide = "auto" | "left" | "right" | "top" | "bottom";
 
@@ -34,16 +30,43 @@ export interface Size {
   height: number;
 }
 
+export type QosPreset =
+  | "default"
+  | "sensor_data"
+  | "services_default"
+  | "parameters"
+  | "system_default"
+  | "custom";
+export type QosReliability = "reliable" | "best_effort";
+export type QosDurability = "volatile" | "transient_local";
+export type QosHistory = "keep_last" | "keep_all";
+
+export interface QosProfile {
+  preset: QosPreset;
+  reliability: QosReliability;
+  durability: QosDurability;
+  history: QosHistory;
+  depth: number;
+}
+
 export interface Endpoint {
   id: string;
   nodeId: string;
   role: EndpointRole;
-  /** Stored without a leading slash unless nameScope is "absolute". */
   name: string;
   nameScope: NameScope;
   interface: string;
   note: string;
+  qos?: QosProfile;
 }
+
+export interface Remapping {
+  id: string;
+  from: string;
+  to: string;
+}
+
+export type NodeKind = "regular" | "lifecycle" | "component";
 
 export interface Parameter {
   id: string;
@@ -55,16 +78,19 @@ export interface Parameter {
 
 export type SectionKey = EndpointRole | "parameters";
 
+export type NodeLanguage = "python" | "cpp";
+
 export interface RosNode {
   id: string;
   packageId: string | null;
   executable: string;
   nodeName: string;
-  /** null = inherit the package namespace; "" = explicitly root. */
   namespaceOverride: string | null;
   description: string;
-  language: "python" | "cpp" | "both";
+  language: NodeLanguage;
   parameters: Parameter[];
+  kind?: NodeKind;
+  remappings?: Remapping[];
   visual: {
     position: Vec2;
     width: number;
@@ -109,6 +135,7 @@ export interface Device {
 
 export interface DiagramFile {
   id: string;
+  packageId?: string | null;
   name: string;
   fileType: string;
   description: string;
@@ -130,7 +157,6 @@ export interface Annotation {
     size: Size;
     fontSize: number;
     fontWeight: number;
-    /** Optional so documents written before styling existed still validate. */
     fontStyle?: "normal" | "italic";
     textDecoration?: "none" | "underline";
     color: string;
@@ -144,7 +170,6 @@ export interface Annotation {
   };
 }
 
-/** An edge the user drew. There is no other kind. */
 export interface ManualConnection {
   id: string;
   sourceElementId: string;
@@ -152,11 +177,6 @@ export interface ManualConnection {
   communication: CommunicationKind;
   label: string | null;
   visual: EdgeVisual;
-  /**
-   * The routing of an automatic arrow the user adjusted. Only where it runs is
-   * kept: its names, colour and heads are re-derived from the endpoints, and it
-   * is drawn only while the two nodes still share something.
-   */
   auto?: boolean;
 }
 
@@ -166,26 +186,16 @@ export interface EdgeVisual {
   shape?: EdgeShape;
   color?: string;
   strokeWidth?: number;
-  /** Supersedes `dashed`, which is kept so an older file still reads. */
   lineStyle?: "solid" | "dashed" | "dotted";
   dashed?: boolean;
   arrowStartStyle?: ArrowStyle;
   arrowEndStyle?: ArrowStyle;
   arrowStart?: boolean;
   arrowEnd?: boolean;
-  /**
-   * One delta per movable segment, measured from that segment's default
-   * position, so moving either element keeps the user's routing shape.
-   */
   segmentOffsets?: number[];
-  /** Retired with the curved shapes; read so an older document still opens. */
   waypoints?: Vec2[];
   sourceHandle?: HandleSide;
   targetHandle?: HandleSide;
-  /**
-   * Where along the chosen side the line attaches, 0 at the top or left edge
-   * and 1 at the bottom or right. 0.5 is the middle of the side.
-   */
   sourceOffset?: number;
   targetOffset?: number;
   label?: string | null;
@@ -193,12 +203,15 @@ export interface EdgeVisual {
   hidden?: boolean;
 }
 
-/**
- * Retired with automatic pairing. Kept as a type so an old document can be
- * read and migrated into connections[]; never written.
- * Key format: `${sourceEndpointId}->${targetEndpointId}`.
- */
 export type EdgeOverrides = Record<string, EdgeVisual>;
+
+export type LineSide = "left" | "right";
+export type LineArrows = "flow" | "both" | "none";
+
+export interface LineLayout {
+  sides: Record<string, LineSide>;
+  routes: Record<string, Vec2[]>;
+}
 
 export interface InterfaceField {
   id: string;
@@ -247,6 +260,7 @@ export interface Settings {
   gridSize: number;
   enabledInterfacePackages: string[];
   validationsEnabled: Record<string, boolean>;
+  lineArrows?: LineArrows;
 }
 
 export interface DocumentMeta {
@@ -263,14 +277,13 @@ export interface DiagramDocument {
   formatVersion: 1;
   document: DocumentMeta;
   settings: Settings;
+  lineLayout?: LineLayout;
   packages: Package[];
   nodes: RosNode[];
-  /** Flat table. Array position is the ordering; same-node entries stay contiguous. */
   endpoints: Endpoint[];
   devices: Device[];
   files: DiagramFile[];
   annotations: Annotation[];
-  /** Every edge is drawn by hand and stored here. Nothing is computed. */
   connections: ManualConnection[];
   customInterfaces: CustomInterface[];
   assets: Record<string, AssetRecord>;
