@@ -1,8 +1,3 @@
-/**
- * A minimal store-only (uncompressed) zip writer. Generated workspaces are a
- * few dozen small text files, so compression is not worth a dependency.
- * Unix permissions are recorded so scripts stay executable after unzip.
- */
 export interface ZipEntry {
   path: string;
   content: string;
@@ -25,7 +20,6 @@ function crc32(bytes: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-/** Zip stores local time as MS-DOS date and time; left at 0 it reads as 1980. */
 function dosDateTime(at: Date) {
   const time = (at.getHours() << 11) | (at.getMinutes() << 5) | (at.getSeconds() >> 1);
   const date = ((at.getFullYear() - 1980) << 9) | ((at.getMonth() + 1) << 5) | at.getDate();
@@ -48,8 +42,8 @@ export function buildZip(entries: ZipEntry[], at: Date = new Date()): Blob {
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);
     local.setUint16(4, 20, true);
-    local.setUint16(6, 0x0800, true); // UTF-8 names
-    local.setUint16(8, 0, true); // stored
+    local.setUint16(6, 0x0800, true);
+    local.setUint16(8, 0, true);
     local.setUint16(10, time, true);
     local.setUint16(12, date, true);
     local.setUint32(14, crc, true);
@@ -60,7 +54,7 @@ export function buildZip(entries: ZipEntry[], at: Date = new Date()): Blob {
 
     const header = new DataView(new ArrayBuffer(46));
     header.setUint32(0, 0x02014b50, true);
-    header.setUint16(4, (3 << 8) | 20, true); // made by Unix
+    header.setUint16(4, (3 << 8) | 20, true);
     header.setUint16(6, 20, true);
     header.setUint16(8, 0x0800, true);
     header.setUint16(12, time, true);
