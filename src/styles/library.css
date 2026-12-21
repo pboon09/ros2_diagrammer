@@ -1,0 +1,214 @@
+.library {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.library-search {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-subtle);
+}
+.library-search .field {
+  flex: 1;
+  min-width: 0;
+  height: var(--ctl-md);
+  font-size: var(--fs-sm);
+}
+.library-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-2) var(--sp-2) var(--sp-3);
+}
+.library-empty {
+  margin: var(--sp-4) var(--sp-3);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.library-section + .library-section {
+  margin-top: var(--sp-2);
+}
+.library-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  height: var(--ctl-md);
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.library-section-head:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.library-count {
+  margin-left: auto;
+  color: var(--text-subtle);
+  font-weight: 500;
+}
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-1) 0;
+}
+.library-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-height: 72px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--tile-color);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--tile-color) var(--tint), var(--surface));
+  color: var(--tile-color);
+  cursor: grab;
+  transition: border-color 0.12s, box-shadow 0.12s, transform 0.12s;
+}
+.library-tile:hover {
+  border-color: var(--tile-color);
+  box-shadow: var(--shadow-sm);
+}
+.library-tile:active {
+  cursor: grabbing;
+  transform: scale(0.98);
+}
+.library-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.library-tile-label {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.library-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--ctl-lg);
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.library-footer:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.start-card {
+  width: min(460px, calc(100% - var(--sp-5) * 2));
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md, var(--shadow-sm));
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  pointer-events: auto;
+}
+.start-card-title {
+  display: block;
+  margin-bottom: var(--sp-1);
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.start-card-steps {
+  margin: var(--sp-3) 0 var(--sp-4);
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  color: var(--text);
+}
+.start-card-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  counter-increment: step;
+}
+.start-card-steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.start-card-steps li + li {
+  margin-top: var(--sp-2);
+}
+.start-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.start-card-actions .btn {
+  flex: 0 0 auto;
+}
+.canvas-hint {
+  position: absolute;
+  top: var(--sp-3);
+  left: 50%;
+  z-index: 4;
+  max-width: calc(100% - var(--sp-5) * 2);
+  transform: translateX(-50%);
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  width: max-content;
+  padding-right: var(--sp-2);
+}
+.canvas-hint-close {
+  margin-left: var(--sp-1);
+}
+.canvas-hint-name {
+  font-weight: 600;
+  cursor: text;
+}
+.canvas-hint-muted {
+  color: var(--text-muted);
+}

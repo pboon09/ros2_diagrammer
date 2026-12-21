@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@import "./tokens.css";
+@import "./base.css";
+@import "./radix.css";
+@import "./shell.css";
+@import "./properties.css";
+@import "./statusbar.css";
+@import "./panels.css";
+@import "./canvas.css";
+@import "./library.css";
+@import "./walkthrough.css";
+@import "./explorer.css";
+@import "./pages.css";
+@import "./responsive.css";

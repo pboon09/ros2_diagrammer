@@ -1,0 +1,76 @@
+@media (max-width: 1280px) {
+  .tb-label {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .save-state {
+    display: none;
+  }
+  .doc-name {
+    width: 140px;
+  }
+}
+@media (max-width: 760px) {
+  .menubar-trigger {
+    padding: 0 6px;
+  }
+  .side-panel.is-left,
+  .side-panel.is-right {
+    position: absolute;
+    top: calc(var(--menubar-h) + var(--toolbar-h));
+    bottom: var(--status-h);
+    z-index: 30;
+    box-shadow: var(--shadow-lg);
+    width: min(320px, calc(100vw - var(--activity-w))) !important;
+  }
+  .side-panel.is-left {
+    left: var(--activity-w);
+  }
+  .side-panel.is-right {
+    right: 0;
+  }
+  .panel-resizer,
+  .hide-sm {
+    display: none !important;
+  }
+}
+
+@media (pointer: coarse) {
+  .react-flow__resize-control.handle::after {
+    inset: calc(-17px / var(--rf-zoom, 1));
+  }
+  .shape-handle,
+  .section-add {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+.endpoint-detail .prop-row {
+  grid-template-columns: 74px minmax(0, 1fr);
+}
+
+.is-exporting .react-flow__node.selected .node-card,
+.is-exporting .react-flow__node.selected .typed-shape,
+.is-exporting .react-flow__node.selected .annotation-box {
+  outline: none;
+}
+.is-exporting .react-flow__node.is-locked::after,
+.is-exporting .section-add {
+  display: none;
+}
+.is-exporting .endpoint-row.is-conflict > span:first-child {
+  text-decoration: none;
+}
+.is-exporting .endpoint-row.is-related {
+  background: none;
+}
