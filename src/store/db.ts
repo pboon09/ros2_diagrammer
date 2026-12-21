@@ -8,7 +8,6 @@ export interface StoredDocument {
 }
 
 export interface StoredAsset {
-  /** SHA-256 of the bytes, so the same photo used twice is stored once. */
   assetId: string;
   blob: Blob;
   mimeType: string;
@@ -17,7 +16,7 @@ export interface StoredAsset {
 }
 
 export interface StoredLocalInterface {
-  key: string; // package/kind/Name
+  key: string;
   package: string;
   kind: "msg" | "srv" | "action";
   name: string;
@@ -50,7 +49,7 @@ class DiagrammerDatabase extends Dexie {
 
 export const db = new DiagrammerDatabase();
 export const CURRENT_DOCUMENT_ID = "current";
-const HISTORY_LIMIT = 10;
+const HISTORY_LIMIT = 30;
 
 export async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -73,6 +72,8 @@ export async function putAsset(file: File | Blob, fileName: string): Promise<str
 }
 
 export async function pushHistory(json: string) {
+  const latest = await db.history.orderBy("savedAt").last();
+  if (latest?.json === json) return;
   await db.history.add({ savedAt: Date.now(), json });
   const all = await db.history.orderBy("savedAt").toArray();
   const excess = all.slice(0, Math.max(0, all.length - HISTORY_LIMIT));

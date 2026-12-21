@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Vec2 } from "../model/types.js";
+import type { EndpointRole, Vec2 } from "../model/types.js";
 
 export type Tool =
   | "node"
@@ -20,7 +20,6 @@ export interface ContextMenuState {
   x: number;
   y: number;
   target: MenuTarget;
-  /** Flow coordinates of the click, so pane items can place elements there. */
   flowPosition: Vec2;
 }
 
@@ -30,9 +29,9 @@ const LAYOUT_KEY = "ros2diagrammer.drawerLayout";
 
 export const DRAWER_MIN = 240;
 export const DRAWER_MAX = 480;
-export const INSPECTOR_MIN = 280;
+export const INSPECTOR_MIN = 260;
 export const INSPECTOR_MAX = 520;
-export const INSPECTOR_DEFAULT = 320;
+export const INSPECTOR_DEFAULT = 300;
 
 const readLayout = (): {
   drawerWidth: number;
@@ -60,6 +59,24 @@ const readLayout = (): {
   }
 };
 
+const PANELS_KEY = "ros2diagrammer.panels";
+const readPanels = (): { left: boolean; right: boolean } => {
+  try {
+    const raw = localStorage.getItem(PANELS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Partial<{ left: boolean; right: boolean }>) : {};
+    const roomy = typeof window === "undefined" || window.innerWidth >= 1200;
+    return { left: parsed.left ?? roomy, right: parsed.right ?? true };
+  } catch {
+    return { left: true, right: true };
+  }
+};
+const persistPanels = (left: boolean, right: boolean) => {
+  try {
+    localStorage.setItem(PANELS_KEY, JSON.stringify({ left, right }));
+  } catch {
+  }
+};
+
 const readRecent = (): string[] => {
   try {
     const raw = localStorage.getItem(RECENT_KEY);
@@ -69,11 +86,6 @@ const readRecent = (): string[] => {
   }
 };
 
-/**
- * Session-only styling. The document schema is .strict() and src/model is out
- * of scope, so stroke width, the dotted variant and the shared text controls
- * live here and reset on reload.
- */
 export interface ShapeStyle {
   strokeWidth?: number;
   lineStyle?: "solid" | "dashed" | "dotted";
@@ -82,7 +94,6 @@ export interface ShapeStyle {
   textAlign?: "left" | "center" | "right";
 }
 
-/** UI-only state. Deliberately outside the document store so none of it enters undo. */
 interface UiStore {
   armedTool: Tool | null;
   stickyTool: boolean;
@@ -98,35 +109,16 @@ interface UiStore {
   drawerWidth: number;
   detailRatio: number;
   inspectorWidth: number;
-  /** Set by the context menu so the shape's own inline field opens. */
   renameRequestId: string | null;
-  /**
-   * Vertical alignment, grouping and locking live here rather than in the
-   * document: the schema is .strict() and src/model is off-limits this round,
-   * so a new persisted field would fail import. They reset on reload.
-   */
+  addingEndpoint: { nodeId: string; role: EndpointRole } | null;
   verticalAlign: Record<string, "top" | "middle" | "bottom">;
-  /**
-   * Stroke width and the dotted variant have nowhere to live in the model —
-   * borderStyle is only none/solid/dashed and there is no width — so they are
-   * session state until the schema can take them.
-   */
   shapeStyle: Record<string, ShapeStyle>;
   groups: Record<string, string[]>;
   locked: string[];
-  /**
-   * Purely visual: what the canvas is currently lighting up. Never touches the
-   * document, so it creates no undo entry and is never exported.
-   */
   focus: { kind: "endpoint"; id: string } | null;
-  /**
-   * Which endpoint rows a validation is complaining about, and why. Derived
-   * from the problem list, so it lives here rather than in the document.
-   */
   conflictedEndpointIds: Set<string>;
   conflictReasons: Record<string, string>;
   highlightEnabled: boolean;
-  /** Draw an arrow between nodes that share a topic, service or action. Never stored in the document. */
   autoEdgesEnabled: boolean;
 
   arm: (tool: Tool | null, sticky?: boolean) => void;
@@ -147,6 +139,7 @@ interface UiStore {
   setDetailRatio: (ratio: number) => void;
   setInspectorWidth: (width: number) => void;
   requestRename: (id: string | null) => void;
+  setAddingEndpoint: (value: { nodeId: string; role: EndpointRole } | null) => void;
   setVerticalAlign: (id: string, value: "top" | "middle" | "bottom") => void;
   setShapeStyle: (id: string, patch: ShapeStyle) => void;
   groupElements: (ids: string[]) => void;
@@ -154,6 +147,8 @@ interface UiStore {
   membersOf: (id: string) => string[];
   setConflicts: (ids: Set<string>, reasons: Record<string, string>) => void;
   setFocus: (focus: { kind: "endpoint"; id: string } | null) => void;
+  selectedLine: string | null;
+  setSelectedLine: (id: string | null) => void;
   toggleHighlight: () => void;
   toggleAutoEdges: () => void;
   toggleLocked: (ids: string[]) => void;
@@ -163,9 +158,9 @@ interface UiStore {
 export const useUiStore = create<UiStore>((set, get) => ({
   armedTool: null,
   stickyTool: false,
-  drawerOpen: false,
+  drawerOpen: readPanels().left,
   drawerTab: "explorer",
-  inspectorPinned: false,
+  inspectorPinned: readPanels().right,
   contextMenu: null,
   cursor: null,
   hiddenIds: new Set(),
@@ -176,11 +171,13 @@ export const useUiStore = create<UiStore>((set, get) => ({
   detailRatio: readLayout().detailRatio,
   inspectorWidth: readLayout().inspectorWidth,
   renameRequestId: null,
+  addingEndpoint: null,
   verticalAlign: {},
   shapeStyle: {},
   groups: {},
   locked: [],
   focus: null,
+  selectedLine: null,
   conflictedEndpointIds: new Set(),
   conflictReasons: {},
   highlightEnabled: localStorage.getItem("ros2diagrammer.highlight") !== "off",
@@ -188,14 +185,22 @@ export const useUiStore = create<UiStore>((set, get) => ({
 
   arm: (tool, sticky = false) => set({ armedTool: tool, stickyTool: sticky }),
   disarm: () => set({ armedTool: null, stickyTool: false }),
-  setDrawer: (open, tab) => set(tab ? { drawerOpen: open, drawerTab: tab } : { drawerOpen: open }),
-  toggleDrawer: (tab) =>
+  setDrawer: (open, tab) => {
+    set(tab ? { drawerOpen: open, drawerTab: tab } : { drawerOpen: open });
+    persistPanels(open, get().inspectorPinned);
+  },
+  toggleDrawer: (tab) => {
     set((s) =>
       tab && tab !== s.drawerTab
         ? { drawerOpen: true, drawerTab: tab }
         : { drawerOpen: !s.drawerOpen },
-    ),
-  setInspectorPinned: (pinned) => set({ inspectorPinned: pinned }),
+    );
+    persistPanels(get().drawerOpen, get().inspectorPinned);
+  },
+  setInspectorPinned: (pinned) => {
+    set({ inspectorPinned: pinned });
+    persistPanels(get().drawerOpen, pinned);
+  },
   openMenu: (menu) => set({ contextMenu: menu }),
   closeMenu: () => set({ contextMenu: null }),
   setCursor: (position) => set({ cursor: position }),
@@ -216,7 +221,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
     try {
       localStorage.setItem(RECENT_KEY, JSON.stringify(next));
     } catch {
-      /* private mode: recents are a convenience, not state worth failing over */
     }
     set({ recentInterfaces: next });
   },
@@ -224,7 +228,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
     try {
       localStorage.removeItem(RECENT_KEY);
     } catch {
-      /* private mode */
     }
     set({ recentInterfaces: [] });
   },
@@ -233,7 +236,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
     try {
       localStorage.setItem(RECENT_KEY, JSON.stringify(next));
     } catch {
-      /* private mode */
     }
     set({ recentInterfaces: next });
   },
@@ -243,6 +245,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
     persistLayout(clamped, get().detailRatio, get().inspectorWidth);
   },
   requestRename: (id) => set({ renameRequestId: id }),
+  setAddingEndpoint: (value) => set({ addingEndpoint: value }),
   setVerticalAlign: (id, value) =>
     set((s) => ({ verticalAlign: { ...s.verticalAlign, [id]: value } })),
   setShapeStyle: (id, patch) =>
@@ -271,6 +274,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   setConflicts: (conflictedEndpointIds, conflictReasons) =>
     set({ conflictedEndpointIds, conflictReasons }),
   setFocus: (focus) => set({ focus }),
+  setSelectedLine: (selectedLine) => set({ selectedLine }),
   toggleAutoEdges: () =>
     set((s) => {
       const next = !s.autoEdgesEnabled;
@@ -285,7 +289,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
     }),
   toggleLocked: (ids) =>
     set((s) => {
-      // A group locks and unlocks as one: a member cannot escape on its own.
       const expanded = new Set<string>();
       for (const id of ids) {
         for (const member of Object.values(s.groups).find((m) => m.includes(id)) ?? [id]) {
@@ -320,6 +323,5 @@ function persistLayout(drawerWidth: number, detailRatio: number, inspectorWidth:
       JSON.stringify({ drawerWidth, detailRatio, inspectorWidth }),
     );
   } catch {
-    /* private mode: layout is a convenience, not state worth failing over */
   }
 }

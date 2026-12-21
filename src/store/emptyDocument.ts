@@ -5,7 +5,7 @@ export const APP_VERSION = "0.1.0";
 export const defaultSettings = (): Settings => ({
   theme: "system",
   topicNameDisplay: "resolved",
-  showInterfacePackagePrefix: true,
+  showInterfacePackagePrefix: false,
   autoConnectRequiresTypeMatch: false,
   defaultEdgeShape: "step",
   snapToGrid: true,
@@ -52,7 +52,6 @@ export function emptyDocument(name = "Untitled diagram"): DiagramDocument {
   };
 }
 
-/** New elements cascade instead of stacking on one point. */
 export const cascade = (count: number, base: { x: number; y: number }) => ({
   x: base.x + (count % 4) * 340,
   y: base.y + Math.floor(count / 4) * 260,
@@ -60,10 +59,6 @@ export const cascade = (count: number, base: { x: number; y: number }) => ({
 
 export const isEmptyDocument = (doc: DiagramDocument) => visibleElementCount(doc) === 0;
 
-/**
- * What an export would actually contain. Hiding everything leaves nothing to
- * write, so the check is on visible elements rather than on element count.
- */
 export const visibleElementCount = (
   doc: DiagramDocument,
   hiddenIds: ReadonlySet<string> = new Set(),
