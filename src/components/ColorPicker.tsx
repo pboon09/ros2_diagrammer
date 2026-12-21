@@ -1,14 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Pipette } from "lucide-react";
+import { Eyedropper as Pipette } from "./icons.tsx";
 import { strings } from "../i18n/strings.js";
 import { Segmented } from "./primitives.tsx";
 
-/**
- * Colours are stored in the existing `color: string`:
- *   `token:accent` follows the theme, `#FD5E02` is fixed.
- * Anything unprefixed reads as a fixed hex, so older documents are unchanged.
- */
-/** Eight, chosen to cover neutral, brand and the four role families. */
 export const TOKENS = [
   "text",
   "text-muted",
@@ -25,11 +19,9 @@ const RECENT_LIMIT = 8;
 
 export const isToken = (value: string) => value.startsWith("token:");
 
-/** What to hand CSS: a var() for tokens, the literal hex otherwise. */
 export const cssColor = (value: string) =>
   isToken(value) ? `var(--${value.slice(6)})` : value;
 
-/** html-to-image cannot resolve var(), so exports need the computed value. */
 export const resolvedColor = (value: string) =>
   isToken(value)
     ? getComputedStyle(document.documentElement)
@@ -37,7 +29,6 @@ export const resolvedColor = (value: string) =>
         .trim() || "#000000"
     : value;
 
-/** #abc becomes #aabbcc so the native colour input accepts it. */
 const expand = (hex: string) =>
   /^#[0-9a-fA-F]{3}$/.test(hex)
     ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`
@@ -83,7 +74,6 @@ export function ColorPicker({
     try {
       localStorage.setItem(RECENT_KEY, JSON.stringify(next));
     } catch {
-      /* private mode: recent colours are a convenience */
     }
   };
 
@@ -169,7 +159,6 @@ export function ColorPicker({
                   defaultValue={isToken(value) ? resolvedColor(value) : value}
                   onChange={(event) => {
                     const next = event.target.value.trim();
-                    // Both #RGB and #RRGGBB are accepted; the short form expands.
                     if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(next)) {
                       commitFixed(expand(next));
                     }

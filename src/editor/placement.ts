@@ -2,26 +2,21 @@ import type { Size, Vec2 } from "../model/types.js";
 import { putAsset } from "../store/db.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import { nextName } from "./clipboard.js";
-import type { Tool } from "./uiStore.js";
+import type { Tool } from "../store/uiStore.js";
 
-/** Below this a drag reads as a click, so the default size wins. */
 const MIN_DRAW = 12;
 
-/**
- * A partial `visual` replaces the store's default wholesale, so a drawn size
- * has to carry every other field with it. These mirror documentStore's literals.
- */
 const deviceDefaults = {
   position: { x: 0, y: 0 },
-  size: { width: 140, height: 140 },
+  size: { width: 220, height: 56 },
   showLabel: true,
   labelPosition: "below" as const,
   frameStyle: "solid" as const,
 };
 const fileDefaults = {
   position: { x: 0, y: 0 },
-  size: { width: 180, height: 72 },
-  color: "#C0392B",
+  size: { width: 220, height: 56 },
+  color: "token:text-muted",
   borderStyle: "dashed" as const,
 };
 const textDefaults = {
@@ -39,7 +34,6 @@ const textDefaults = {
   zIndex: 0,
 };
 
-/** The frame preset enumerates every visual field, so it may pass a whole visual. */
 const framePreset = {
   kind: "frame" as const,
   text: "",
@@ -70,10 +64,6 @@ const snap = (position: Vec2): Vec2 => {
   };
 };
 
-/**
- * Drag-out placement: the release size wins, a plain click keeps the default.
- * Node and package have no drawn size, so they ignore it.
- */
 export function placeAt(tool: Tool, position: Vec2, size?: Size): string {
   const store = useDocumentStore.getState();
   const at = snap(position);
@@ -126,7 +116,6 @@ export function placeAt(tool: Tool, position: Vec2, size?: Size): string {
   }
 }
 
-/** The only path from an image file to the document — used by paste and by drop. */
 export async function ingestImage(file: File | Blob, position: Vec2): Promise<string> {
   const name = file instanceof File ? file.name : "pasted image";
   const assetId = await putAsset(file, name);

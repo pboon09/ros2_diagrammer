@@ -1,17 +1,9 @@
 import type { DiagramDocument, Vec2 } from "../model/types.js";
 import { transaction, useDocumentStore } from "../store/documentStore.js";
+import { makeId } from "../store/emptyDocument.js";
 
 const OFFSET = 24;
 
-/**
- * "lidar" becomes "lidar (1)", then "lidar (2)". One rule everywhere, replacing
- * the model's _2/_3 convention for anything created inside the editor.
- */
-/**
- * ROS names allow no spaces or parentheses, so a node or package counts up with
- * an underscore: lidar, lidar_1, lidar_2. Devices and files are free-text
- * labels, not ROS names, so they keep the readable " (1)" form.
- */
 export function nextName(
   name: string,
   taken: ReadonlySet<string>,
@@ -35,7 +27,6 @@ interface Clip {
   annotations: DiagramDocument["annotations"];
 }
 
-/** In-memory only: the system clipboard carries text and images, not diagram parts. */
 let clip: Clip | null = null;
 
 export const hasClipboard = () => clip !== null;
@@ -65,7 +56,6 @@ export function cutElements(ids: string[]) {
   transaction(() => useDocumentStore.getState().deleteElements(ids));
 }
 
-/** Shared by paste, duplicate and alt-drag: fresh ids, offset, deduplicated names. */
 function insert(source: Clip, offset: Vec2): string[] {
   const store = useDocumentStore.getState();
   const doc = store.doc;
@@ -95,7 +85,10 @@ function insert(source: Clip, offset: Vec2): string[] {
         {
           ...rest,
           nodeName,
-          // A copied node keeps its package unless the package came along too.
+          parameters: node.parameters.map((p) => ({ ...p, id: makeId("param") })),
+          ...(node.remappings
+            ? { remappings: node.remappings.map((r) => ({ ...r, id: makeId("remap") })) }
+            : {}),
           packageId: node.packageId
             ? (packageIdMap.get(node.packageId) ?? node.packageId)
             : null,
@@ -108,7 +101,7 @@ function insert(source: Clip, offset: Vec2): string[] {
       created.push(newId);
       for (const endpoint of source.endpoints.filter((e) => e.nodeId === node.id)) {
         const { id: _e, nodeId: _n, role, ...rest2 } = endpoint;
-        store.addEndpoint(newId, role, rest2);
+        store.addEndpoint(newId, role, rest2.qos ? { ...rest2, qos: { ...rest2.qos } } : rest2);
       }
     }
 
@@ -130,7 +123,7 @@ function insert(source: Clip, offset: Vec2): string[] {
       const name = nextName(file.name, fileNames, "label");
       fileNames.add(name);
       created.push(
-        store.addFile({ ...rest, name }, {
+        store.addFile({ ...rest, name, packageId: file.packageId ? (packageIdMap.get(file.packageId) ?? file.packageId) : null }, {
           x: file.visual.position.x + offset.x,
           y: file.visual.position.y + offset.y,
         }),
@@ -152,7 +145,6 @@ function insert(source: Clip, offset: Vec2): string[] {
 export function pasteClipboard(at?: Vec2): string[] {
   if (!clip) return [];
   if (!at) return insert(clip, { x: OFFSET, y: OFFSET });
-  // Paste at the cursor: shift the whole group so its top-left lands there.
   const all = [
     ...clip.packages,
     ...clip.nodes,

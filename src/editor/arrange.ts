@@ -10,7 +10,6 @@ interface Placed {
   size: { width: number; height: number };
 }
 
-/** A node card's height is content-driven, so its box is approximated by its width. */
 function boxes(doc: DiagramDocument, ids: string[]): Placed[] {
   const set = new Set(ids);
   const out: Placed[] = [];
@@ -60,7 +59,6 @@ export function alignElements(ids: string[], mode: AlignMode) {
   transaction(() => store.moveElements(moves));
 }
 
-/** Equal gaps between the outermost two, which stay where they are. */
 export function distributeElements(ids: string[], axis: DistributeAxis) {
   const store = useDocumentStore.getState();
   const items = boxes(store.doc, ids);
