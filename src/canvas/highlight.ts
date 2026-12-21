@@ -1,17 +1,14 @@
-import { resolveEndpointName } from "../model/resolve.js";
+import { finalEndpointName } from "../model/resolve.js";
 import type { DiagramDocument, Endpoint } from "../model/types.js";
 import { COMPATIBLE_ROLES } from "./roles.js";
 
 export interface Highlight {
-  /** Elements at full opacity. Everything else drops back. */
   nodeIds: Set<string>;
-  /** Endpoint rows to mark on both sides of the relationship. */
   endpointIds: Set<string>;
 }
 
 const EMPTY: Highlight = { nodeIds: new Set(), endpointIds: new Set() };
 
-/** The resolved name of every endpoint, computed once per call. */
 function resolveAll(doc: DiagramDocument): Map<string, string> {
   const nodesById = new Map(doc.nodes.map((n) => [n.id, n]));
   const packagesById = new Map(doc.packages.map((p) => [p.id, p]));
@@ -20,17 +17,11 @@ function resolveAll(doc: DiagramDocument): Map<string, string> {
     const node = nodesById.get(endpoint.nodeId);
     if (!node) continue;
     const pkg = node.packageId ? (packagesById.get(node.packageId) ?? null) : null;
-    names.set(endpoint.id, resolveEndpointName(endpoint, node, pkg));
+    names.set(endpoint.id, finalEndpointName(endpoint, node, pkg));
   }
   return names;
 }
 
-/**
- * Data flow is read by highlighting rather than by drawing lines. Only a click
- * on an endpoint row raises it, and it covers exactly that one relationship:
- * the row, its counterparts on the same resolved name, and their nodes.
- * Selecting a card is a different intent and leaves the canvas alone.
- */
 export function computeHighlight(
   doc: DiagramDocument,
   focus: { kind: "endpoint"; id: string } | null,

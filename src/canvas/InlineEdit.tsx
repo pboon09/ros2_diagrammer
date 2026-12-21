@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useUiStore } from "../ui/uiStore.js";
+import { useUiStore } from "../store/uiStore.js";
 
-/**
- * Double-click to edit in place: Enter or blur commits, Escape cancels.
- * `nodrag` keeps React Flow from starting a drag while the caret is in the field.
- */
 export function InlineEdit({
   value,
   onCommit,
@@ -20,7 +16,6 @@ export function InlineEdit({
   style?: React.CSSProperties;
   title?: string;
   elementId?: string;
-  /** Returns why the draft is refused, or null to allow it. */
   validate?: (next: string) => string | null;
 }) {
   const [editing, setEditing] = useState(false);
@@ -61,7 +56,6 @@ export function InlineEdit({
   const error = validate ? validate(draft) : null;
 
   const commit = () => {
-    // A refused name keeps the caret in the field, so nothing invalid is stored.
     if (error) {
       input.current?.focus();
       return;

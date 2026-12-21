@@ -1,20 +1,16 @@
 import { memo, useEffect, useState } from "react";
-import type { Size, Vec2 } from "../model/types.js";
-import { Handle, Position, useReactFlow, type NodeProps } from "@xyflow/react";
+import type { Size } from "../model/types.js";
+import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { db } from "../store/db.js";
 import type { Annotation, DiagramFile, Device } from "../model/types.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import { InlineEdit } from "./InlineEdit.tsx";
 import { TransformOverlay } from "./TransformOverlay.tsx";
-import { cssColor } from "../ui/ColorPicker.tsx";
-import { deviceCategoryOf, fileTypeOf } from "../ui/elementKinds.js";
-import { TypedShape } from "./TypedShape.tsx";
-import { useUiStore } from "../ui/uiStore.js";
+import { cssColor } from "../components/ColorPicker.tsx";
+import { deviceCategoryOf, fileIconFor, fileTypeOf } from "../editor/elementKinds.js";
+import type { AppIcon } from "../components/icons.tsx";
+import { useUiStore } from "../store/uiStore.js";
 
-/**
- * Four sides, each both source and target, so a physical wire can leave or
- * arrive anywhere. Hidden until the shape is hovered or a connection is live.
- */
 const SIDES = [
   { position: Position.Top, id: "t" },
   { position: Position.Right, id: "r" },
@@ -22,10 +18,6 @@ const SIDES = [
   { position: Position.Left, id: "l" },
 ] as const;
 
-/**
- * Four sides on every element. In loose connection mode either handle of a
- * side can start or finish a drag, so a line goes any direction from any side.
- */
 export function Handles() {
   return (
     <>
@@ -51,11 +43,9 @@ export function Handles() {
   );
 }
 
-/** Session-only stroke width and dotted variant; the model has nowhere to put them. */
 function useShapeStyle(id: string, fallbackStyle: "none" | "solid" | "dashed") {
   const entry = useUiStore((s) => s.shapeStyle[id]);
   const lineStyle = entry?.lineStyle ?? (fallbackStyle === "dashed" ? "dashed" : "solid");
-  // Width 0 means no border everywhere: shapes, frames and edges alike.
   const width = entry?.strokeWidth ?? (fallbackStyle === "none" ? 0 : 1);
   return {
     width,
@@ -64,12 +54,10 @@ function useShapeStyle(id: string, fallbackStyle: "none" | "solid" | "dashed") {
   };
 }
 
-/** Live gesture state: the shape follows the pointer, the store hears on release. */
 function useTransformPreview(size: Size, rotation = 0, fontSize?: number) {
   const [preview, setPreview] = useState<
     { size?: Size; rotation?: number; corner?: boolean } | null
   >(null);
-  // A corner drag scales the type with the box, the way Canva and Figma do.
   const scale =
     preview?.corner && preview.size && size.height > 0
       ? preview.size.height / size.height
@@ -82,7 +70,6 @@ function useTransformPreview(size: Size, rotation = 0, fontSize?: number) {
   };
 }
 
-/** Blob URLs are created per mount and revoked on unmount. */
 function useAssetUrl(assetId: string | null) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -103,34 +90,96 @@ function useAssetUrl(assetId: string | null) {
   return url;
 }
 
+function ElementCard({
+  id,
+  icon: Icon,
+  imageUrl,
+  color,
+  kind,
+  name,
+  detail,
+  mono,
+  dashed,
+  selected,
+  live,
+  onRename,
+  onResizeEnd,
+}: {
+  id: string;
+  icon: AppIcon;
+  imageUrl?: string | null;
+  color: string;
+  kind: string;
+  name: string;
+  detail: string;
+  mono: boolean;
+  dashed: boolean;
+  selected: boolean;
+  live: ReturnType<typeof useTransformPreview>;
+  onRename: (name: string) => void;
+  onResizeEnd: (size: Size) => void;
+}) {
+  return (
+    <div
+      className={`element-card${dashed ? " is-dashed" : ""}`}
+      style={{
+        width: Math.max(CARD_MIN_WIDTH, live.size.width),
+        minHeight: Math.max(CARD_MIN_HEIGHT, Math.min(live.size.height, 160)),
+        ["--card-accent" as string]: cssColor(color),
+      }}
+    >
+      <TransformOverlay
+        elementId={id}
+        selected={selected}
+        minWidth={CARD_MIN_WIDTH}
+        minHeight={CARD_MIN_HEIGHT}
+        onPreview={live.onPreview}
+        onResizeEnd={onResizeEnd}
+      />
+      <span className={`element-card-icon${imageUrl ? " has-image" : ""}`}>
+        {imageUrl ? <img src={imageUrl} alt="" /> : <Icon size={22} />}
+      </span>
+      <span className="element-card-body">
+        <span className="element-card-kind">{kind}</span>
+        <InlineEdit
+          className={`element-card-name${mono ? " mono" : ""}`}
+          elementId={id}
+          value={name}
+          onCommit={onRename}
+        />
+        {detail && <span className="element-card-detail">{detail}</span>}
+      </span>
+    </div>
+  );
+}
+
+const CARD_MIN_WIDTH = 180;
+const CARD_MIN_HEIGHT = 56;
+const DEFAULT_FILE_COLORS = new Set(["token:text-muted", "#C0392B"]);
+
 export const DeviceNode = memo(({ data, selected }: NodeProps) => {
   const device = (data as { device: Device }).device;
   const url = useAssetUrl(device.imageAssetId);
   const live = useTransformPreview(device.visual.size);
   const category = deviceCategoryOf(device.category);
   return (
-    <div style={{ width: live.size.width }}>
-      <TypedShape
+    <div>
+      <ElementCard
+        id={device.id}
+        icon={category.icon}
+        imageUrl={url}
+        color={category.color}
+        kind={category.label}
+        name={device.name}
+        detail={device.description.split("\n")[0] ?? ""}
+        mono={false}
+        dashed={device.visual.frameStyle === "dashed"}
         selected={!!selected}
         live={live}
-        spec={{
-          id: device.id,
-          icon: category.icon,
-          typeLabel: category.label,
-          color: category.color,
-          text: device.name,
-          size: live.size,
-          borderStyle: device.visual.frameStyle,
-          imageUrl: url,
-          minWidth: 96,
-          minHeight: 72,
-          onRename: (name) =>
-            useDocumentStore.getState().updateDevice(device.id, { name }),
-          onResizeEnd: (size) =>
-            useDocumentStore
-              .getState()
-              .updateDevice(device.id, { visual: { ...device.visual, size } }),
-        }}
+        onRename={(name) => useDocumentStore.getState().updateDevice(device.id, { name })}
+        onResizeEnd={(size) =>
+          useDocumentStore.getState().updateDevice(device.id, { visual: { ...device.visual, size } })
+        }
       />
       <Handles />
     </div>
@@ -141,25 +190,22 @@ export const FileNode = memo(({ data, selected }: NodeProps) => {
   const file = (data as { file: DiagramFile }).file;
   const live = useTransformPreview(file.visual.size);
   const type = fileTypeOf(file.fileType);
+  const color = DEFAULT_FILE_COLORS.has(file.visual.color) ? type.color : file.visual.color;
   return (
-    <div style={{ width: live.size.width }}>
-      <TypedShape
+    <div>
+      <ElementCard
+        id={file.id}
+        icon={fileIconFor(file.name, file.fileType)}
+        color={color}
+        kind={`${type.label} file`}
+        name={file.name}
+        detail={file.description.split("\n")[0] ?? ""}
+        mono
+        dashed={file.visual.borderStyle === "dashed"}
         selected={!!selected}
         live={live}
-        spec={{
-          id: file.id,
-          icon: type.icon,
-          typeLabel: type.label,
-          color: file.visual.color,
-          text: file.name,
-          size: live.size,
-          borderStyle: file.visual.borderStyle,
-          minWidth: 120,
-          minHeight: 72,
-          onRename: (name) => useDocumentStore.getState().updateFile(file.id, { name }),
-          onResizeEnd: (size) =>
-            useDocumentStore.getState().updateFile(file.id, { visual: { ...file.visual, size } }),
-        }}
+        onRename={(name) => useDocumentStore.getState().updateFile(file.id, { name })}
+        onResizeEnd={(size) => useDocumentStore.getState().updateFile(file.id, { visual: { ...file.visual, size } })}
       />
       <Handles />
     </div>
@@ -198,7 +244,6 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
     />
   );
 
-  // A corner drag scales the type with the box; an edge drag only reflows it.
   const scaleText = (size: { width: number; height: number }, corner?: boolean) =>
     setVisual(
       corner
@@ -213,7 +258,6 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
     );
 
   if (annotation.kind === "text") {
-    // Vertically centred by default, which is what a drawn text box looks like.
     const vertical = verticalAlign ?? "middle";
     return (
       <div
@@ -274,7 +318,6 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
         ...base,
         height: live.size.height,
         background: cssColor(v.fill),
-        // Same rule as every other shape: width 0, or no style, means no border.
         border:
           annotationStyle.css === "none"
             ? "none"

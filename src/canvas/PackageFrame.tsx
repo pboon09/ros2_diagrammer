@@ -1,9 +1,9 @@
 import { memo } from "react";
 import type { NodeProps } from "@xyflow/react";
-import { Package as PackageIcon } from "lucide-react";
+import { PackageIcon } from "../components/icons.tsx";
 import type { Package } from "../model/types.js";
 import { useDocumentStore } from "../store/documentStore.js";
-import { nameError } from "../validate.js";
+import { nameError } from "../validate/validate.js";
 import { InlineEdit } from "./InlineEdit.tsx";
 
 export interface PackageFrameData extends Record<string, unknown> {
@@ -12,16 +12,9 @@ export interface PackageFrameData extends Record<string, unknown> {
   height: number;
 }
 
-/** Height of the name bar; Canvas leaves this much room above the members. */
 export const FRAME_HEADER = 30;
-/** Space between the frame and the nodes inside it. */
 export const FRAME_PADDING = 20;
 
-/**
- * The box behind a package's nodes. It is sized from its members on every
- * render, never stored, so it always fits. Only the name bar takes the
- * pointer: the body lets clicks and marquees through to the canvas.
- */
 function PackageFrameImpl({ data, selected }: NodeProps) {
   const { pkg, width, height } = data as PackageFrameData;
   const color = pkg.visual.color || "var(--accent)";

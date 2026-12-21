@@ -8,11 +8,6 @@ export interface Rect {
   height: number;
 }
 
-/**
- * Handles are registered under one letter per side. Storing the readable name
- * and rendering the letter is what silently dropped every physical edge: an
- * edge asking for "right-out" matches no handle, so React Flow discards it.
- */
 export const SIDE_LETTER: Record<Exclude<HandleSide, "auto">, string> = {
   left: "l",
   right: "r",
@@ -37,7 +32,6 @@ const SIDE_POSITION: Record<Exclude<HandleSide, "auto">, Position> = {
   bottom: Position.Bottom,
 };
 
-/** The point on `side`, `offset` of the way along it, and which way it faces. */
 export function anchorPoint(
   rect: Rect,
   side: Exclude<HandleSide, "auto">,
@@ -55,10 +49,6 @@ export function anchorPoint(
   return { point, position: SIDE_POSITION[side] };
 }
 
-/**
- * Which side a point is nearest, and how far along it — used when an endpoint
- * is dragged around the element rather than along one edge of it.
- */
 export function nearestAnchor(
   rect: Rect,
   at: Vec2,
@@ -74,10 +64,6 @@ export function nearestAnchor(
   return { side, offset: Math.min(1, Math.max(0, offset)) };
 }
 
-/**
- * Row centres on a node card, as offsets down its left or right side, so a
- * dragged endpoint clicks onto the row a reader would expect it to point at.
- */
 export function rowSnapOffsets(elementId: string): number[] {
   const node = document.querySelector<HTMLElement>(`[data-id="${elementId}"]`);
   const card = node?.querySelector<HTMLElement>(".node-card");
@@ -90,7 +76,6 @@ export function rowSnapOffsets(elementId: string): number[] {
   });
 }
 
-/** Within 6px of a row centre, take the row centre. */
 export function snapOffset(offset: number, snaps: number[], height: number): number {
   const tolerance = height > 0 ? 6 / height : 0;
   let best = offset;

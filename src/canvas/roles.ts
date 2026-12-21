@@ -11,7 +11,6 @@ export const ROLE_ORDER: readonly EndpointRole[] = [
 
 export const roleColor = (role: EndpointRole) => `var(--${role})`;
 
-/** Roles an endpoint may be dragged to without changing what it means. */
 export const COMPATIBLE_ROLES: Record<EndpointRole, EndpointRole> = {
   publisher: "subscriber",
   subscriber: "publisher",

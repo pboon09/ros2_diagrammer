@@ -9,7 +9,7 @@ import {
 } from "@xyflow/react";
 import { anchorPoint, nearestAnchor, rowSnapOffsets, snapOffset } from "./anchors.js";
 import { midpointOf, route, toPath, type Anchor, type Side } from "./orthogonal.js";
-import { cssColor } from "../ui/ColorPicker.tsx";
+import { cssColor } from "../components/ColorPicker.tsx";
 import { strings } from "../i18n/strings.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import type { EdgeVisual, HandleSide, Vec2 } from "../model/types.js";
@@ -18,9 +18,7 @@ export interface DiagramEdgeData extends Record<string, unknown> {
   visual: EdgeVisual;
   label: string | null;
   overrideKey: string;
-  /** Derived from matching names: drawn only, never selected, dragged or stored. */
   auto?: boolean;
-  /** Saves an automatic arrow's routing so it can be adjusted; called on its first click. */
   adopt?: () => void;
 }
 
@@ -33,13 +31,10 @@ const SIDE_OF: Record<Position, Side> = {
 
 function DiagramEdgeImpl(props: EdgeProps) {
   const { screenToFlowPosition } = useReactFlow();
-  // Read from the document rather than taking `selected` as a prop: putting it
-  // on the edge objects would make their memo depend on the selection.
   const isSelected = useDocumentStore((s) => s.selection.includes(props.id));
   const data = props.data as DiagramEdgeData | undefined;
   const visual = data?.visual ?? {};
 
-  /** Live during a drag; the store hears once, on release. */
   const [dragged, setDragged] = useState<number[] | null>(null);
   const [anchorDrag, setAnchorDrag] = useState<{
     end: "source" | "target";
@@ -76,11 +71,6 @@ function DiagramEdgeImpl(props: EdgeProps) {
     });
   };
 
-  /**
-   * A vertical segment moves along x, a horizontal one along y, and the
-   * segments either side stretch to keep up. The path follows the pointer and
-   * reaches the store once, on release, so the gesture is one undo step.
-   */
   const dragGrip = (event: React.PointerEvent, segment: (typeof movable)[number]) => {
     event.stopPropagation();
     event.preventDefault();
@@ -105,6 +95,7 @@ function DiagramEdgeImpl(props: EdgeProps) {
 
   return (
     <>
+      <g data-export-edge={props.id} data-source={props.source} data-target={props.target} />
       <BaseEdge
         id={props.id}
         path={path}
@@ -112,7 +103,6 @@ function DiagramEdgeImpl(props: EdgeProps) {
         {...(props.markerStart ? { markerStart: props.markerStart } : {})}
         style={{ stroke: color, strokeWidth: width, strokeDasharray: dashArray(visual, width) }}
       />
-      {/* React Flow's own hit area sits under this, so selection lives here. */}
       <path
         d={path}
         fill="none"
@@ -125,11 +115,8 @@ function DiagramEdgeImpl(props: EdgeProps) {
         }}
         onDoubleClick={(event) => {
           event.stopPropagation();
-          // Back to the computed route.
           if (!data?.adopt) commit(undefined);
         }}
-        // React Flow turns pointer events off on edges it cannot select; an
-        // automatic arrow still has to hear the click that adopts it.
         style={{ cursor: "pointer", ...(data?.adopt ? { pointerEvents: "stroke" as const } : {}) }}
       >
         {data?.adopt && <title>{strings.editor.adjustAutoEdge}</title>}
@@ -173,12 +160,12 @@ function DiagramEdgeImpl(props: EdgeProps) {
         {visual.label && (
           <div
             className="mono nodrag nopan edge-label"
+            data-edge-id={props.id}
             title={data?.auto ? visual.label : undefined}
             style={{
-              ...(data?.auto ? { pointerEvents: "none" as const, borderStyle: "dashed" } : {}),
+              ...(data?.auto ? { pointerEvents: "none" as const } : {}),
               transform: `translate(-50%, -50%) translate(${label.x}px, ${label.y}px)`,
               color,
-              borderColor: color,
             }}
           >
             {visual.label}
@@ -189,10 +176,6 @@ function DiagramEdgeImpl(props: EdgeProps) {
   );
 }
 
-/**
- * Drag either end around its element to move where the line attaches. On a node
- * card the offset clicks onto the vertical centre of each endpoint row.
- */
 function AnchorGrip({
   connectionId,
   elementId,
@@ -244,7 +227,6 @@ function AnchorGrip({
         .getState()
         .doc.connections.find((c) => c.id === connectionId);
       if (!live) return;
-      // One write per gesture, so the whole drag is a single Ctrl+Z.
       useDocumentStore.getState().updateConnection(connectionId, {
         visual: { ...live.visual, [`${end}Handle`]: final.side, [`${end}Offset`]: final.offset },
       });
@@ -268,7 +250,6 @@ function AnchorGrip({
   );
 }
 
-/** solid, dashed or dotted, scaled so a thick line still reads as dashed. */
 function dashArray(visual: EdgeVisual, width: number): string | undefined {
   const style = visual.lineStyle ?? (visual.dashed ? "dashed" : "solid");
   if (style === "solid") return undefined;
@@ -276,7 +257,6 @@ function dashArray(visual: EdgeVisual, width: number): string | undefined {
   return width > 2 ? "10 6" : "6 4";
 }
 
-/** The stored anchor if there is one, otherwise whatever React Flow measured. */
 function useAnchor(
   elementId: string,
   side: HandleSide | undefined,

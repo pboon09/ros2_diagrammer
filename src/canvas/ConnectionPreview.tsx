@@ -1,7 +1,6 @@
 import { getSmoothStepPath, type ConnectionLineComponentProps } from "@xyflow/react";
 import { useDocumentStore } from "../store/documentStore.js";
 
-/** Matches the default edge, so the drag looks like the result. */
 export function ConnectionPreview({
   fromX,
   fromY,

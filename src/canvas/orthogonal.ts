@@ -8,12 +8,9 @@ export interface Anchor {
 }
 
 export interface MovableSegment {
-  /** Index into `offsets`, which is what the store keeps. */
   index: number;
-  /** A vertical segment moves along x; a horizontal one along y. */
   axis: "x" | "y";
   midpoint: Vec2;
-  /** Where this segment sits with no adjustment, so a drag can store a delta. */
   base: number;
 }
 
@@ -22,7 +19,6 @@ export interface Route {
   movable: MovableSegment[];
 }
 
-/** How far the line runs straight out of an anchor before it may turn. */
 const STUB = 20;
 const NORMAL: Record<Side, Vec2> = {
   left: { x: -1, y: 0 },
@@ -37,11 +33,6 @@ const step = (point: Vec2, side: Side): Vec2 => ({
   y: point.y + NORMAL[side].y * STUB,
 });
 
-/**
- * An orthogonal route as a short list of corners. Offsets are deltas from the
- * default position of each movable segment, so moving either element carries
- * the user's adjustment with it instead of discarding it.
- */
 export function route(source: Anchor, target: Anchor, offsets: number[] = []): Route {
   const a = step(source.point, source.side);
   const b = step(target.point, target.side);
@@ -49,8 +40,6 @@ export function route(source: Anchor, target: Anchor, offsets: number[] = []): R
   const middle: Vec2[] = [];
 
   if (horizontal(source.side) === horizontal(target.side)) {
-    // Facing the same way: one crossing segment between the two stubs, and
-    // that segment is what the user drags.
     const axis = horizontal(source.side) ? "x" : "y";
     const base = axis === "x" ? (a.x + b.x) / 2 : (a.y + b.y) / 2;
     const value = base + (offsets[0] ?? 0);
@@ -62,17 +51,14 @@ export function route(source: Anchor, target: Anchor, offsets: number[] = []): R
       movable.push({ index: 0, axis: "y", midpoint: { x: (a.x + b.x) / 2, y: value }, base });
     }
   } else {
-    // An elbow: both of its segments touch a stub, so neither may move.
     middle.push(horizontal(source.side) ? { x: b.x, y: a.y } : { x: a.x, y: b.y });
   }
 
   return { points: [source.point, a, ...middle, b, target.point], movable };
 }
 
-/** Corner radius, shrunk when a segment is too short to carry a full arc. */
 const RADIUS = 8;
 
-/** The polyline as an SVG path, with rounded corners so it reads as drawn. */
 export function toPath(points: Vec2[]): string {
   if (points.length < 2) return "";
   const parts = [`M ${points[0]!.x} ${points[0]!.y}`];
@@ -102,10 +88,17 @@ export function toPath(points: Vec2[]): string {
   return parts.join(" ");
 }
 
-/** The label sits on the middle of the drawn chain. */
 export function midpointOf(points: Vec2[]): Vec2 {
-  const index = Math.max(0, Math.floor((points.length - 1) / 2));
-  const a = points[index]!;
-  const b = points[Math.min(index + 1, points.length - 1)]!;
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  if (points.length < 2) return points[0] ?? { x: 0, y: 0 };
+  let best = { horizontal: false, length: -1, a: points[0]!, b: points[1]! };
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const a = points[i]!;
+    const b = points[i + 1]!;
+    const horizontal = Math.abs(a.y - b.y) < 0.5;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const score = horizontal ? length * 1.6 : length;
+    const bestScore = best.horizontal ? best.length * 1.6 : best.length;
+    if (score > bestScore) best = { horizontal, length, a, b };
+  }
+  return { x: (best.a.x + best.b.x) / 2, y: (best.a.y + best.b.y) / 2 };
 }
