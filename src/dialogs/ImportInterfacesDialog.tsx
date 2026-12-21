@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createPortal } from "react-dom";
+import { Modal } from "../components/primitives.tsx";
 import { strings } from "../i18n/strings.js";
 import {
   addLocalInterface,
@@ -7,17 +7,9 @@ import {
   scanPackageFolder,
   type FolderScan,
   type ImportSummary,
-} from "./interfaceRegistry.js";
-import { nameError } from "../validate.js";
+} from "../model/interfaceRegistry.js";
+import { nameError } from "../validate/validate.js";
 
-/**
- * Says what file it wants, how to produce it, and what arrived. The second tab
- * covers the user with no workspace to export from: one type, one textarea.
- */
-/**
- * A starting point in the shape of the real file, so the user edits rather than
- * facing an empty box. Each block carries one example field and its comment.
- */
 const TEMPLATES: Record<"msg" | "srv" | "action", string> = {
   msg: `# What this message carries.
 float64 value       # the reading itself
@@ -53,10 +45,8 @@ export function ImportInterfacesDialog({
   const [kind, setKind] = useState<"msg" | "srv" | "action">("msg");
   const [name, setName] = useState("MyType");
   const [body, setBody] = useState<string>(TEMPLATES.msg);
-  // An untouched template may be swapped silently; edited text may not.
   const [bodyEdited, setBodyEdited] = useState(false);
 
-  /** Switching kind rewrites the scaffold, asking first if it has been edited. */
   const chooseKind = (next: "msg" | "srv" | "action") => {
     if (next === kind) return;
     if (bodyEdited && body.trim() !== TEMPLATES[kind].trim()) {
@@ -81,7 +71,6 @@ export function ImportInterfacesDialog({
     await runScan(files);
   };
 
-  /** Drag-and-drop hands over entries, not paths, so the tree is walked here. */
   const takeFolderDrop = async (transfer: DataTransfer) => {
     setError(null);
     const roots = Array.from(transfer.items)
@@ -128,12 +117,8 @@ export function ImportInterfacesDialog({
   const nameProblem = nameError("token", name);
   const packageProblem = nameError("token", pkg);
 
-  // Portalled to the body: the drawer has a transform, which would otherwise
-  // make this fixed overlay resolve against the 300px panel instead of the page.
-  return createPortal(
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div className="dialog" onClick={(event) => event.stopPropagation()}>
-        <h2 className="display text-[16px] mb-2">{strings.importDialog.title}</h2>
+  return (
+    <Modal title={strings.importDialog.title} onClose={onClose} wide>
 
         <div className="toolbar-row mb-3">
           {(["folder", "create"] as const).map((value) => (
@@ -296,8 +281,6 @@ export function ImportInterfacesDialog({
             </button>
           )}
         </div>
-      </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 }
