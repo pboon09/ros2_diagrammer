@@ -17,6 +17,8 @@ const EDGE_VISUAL_KEYS = [
   "targetHandle",
   "sourceOffset",
   "targetOffset",
+  "sourcePinned",
+  "targetPinned",
   "label",
   "labelPosition",
   "hidden",
@@ -101,6 +103,17 @@ function canonicalShape(doc: DiagramDocument) {
           lineLayout: {
             sides: sortedRecord(doc.lineLayout.sides),
             routes: sortedRecord(doc.lineLayout.routes),
+            ...(doc.lineLayout.routeEnds && Object.keys(doc.lineLayout.routeEnds).length
+              ? { routeEnds: sortedRecord(doc.lineLayout.routeEnds) }
+              : {}),
+          },
+        }
+      : {}),
+    ...(doc.arrangement && (doc.arrangement.groups.length || doc.arrangement.locked.length)
+      ? {
+          arrangement: {
+            groups: doc.arrangement.groups.map((g) => [...g].sort()),
+            locked: [...doc.arrangement.locked].sort(),
           },
         }
       : {}),

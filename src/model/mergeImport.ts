@@ -115,6 +115,16 @@ export function mergeDocuments(
     connections: [...base.connections, ...connections],
     customInterfaces: [...base.customInterfaces, ...customInterfaces],
     assets: { ...base.assets, ...incoming.assets },
+    arrangement: {
+      groups: [
+        ...(base.arrangement?.groups ?? []),
+        ...(incoming.arrangement?.groups ?? []).map((g) => g.map((id) => mapped(id) as string)),
+      ],
+      locked: [
+        ...(base.arrangement?.locked ?? []),
+        ...(incoming.arrangement?.locked ?? []).map((id) => mapped(id) as string),
+      ],
+    },
   };
 }
 

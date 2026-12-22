@@ -8,7 +8,7 @@ export interface Box {
 }
 
 export type LinkEnd =
-  | { kind: "row"; node: string; y: number; side?: "left" | "right" }
+  | { kind: "row"; node: string; y: number; side?: "left" | "right"; prefer?: "left" | "right" }
   | { kind: "junction"; id: string };
 
 export interface Link {
@@ -449,7 +449,8 @@ export function routeLinks(boxes: Map<string, Box>, links: Link[]): Routing {
       { i: grid.indexX(b.x - MARGIN), j, dir: LEFT, side: "left" },
     ]
       .filter((p) => !end.side || p.side === end.side)
-      .filter(free);
+      .filter(free)
+      .filter((p, _, all) => !end.prefer || !all.some((q) => q.side === end.prefer) || p.side === end.prefer);
   };
   const endsOf = (end: LinkEnd) => {
     if (end.kind === "junction") {
@@ -463,7 +464,8 @@ export function routeLinks(boxes: Map<string, Box>, links: Link[]): Routing {
       { i: grid.indexX(b.x + b.w + MARGIN), j, into: LEFT, side: "right" },
     ]
       .filter((p) => !end.side || p.side === end.side)
-      .filter(free);
+      .filter(free)
+      .filter((p, _, all) => !end.prefer || !all.some((q) => q.side === end.prefer) || p.side === end.prefer);
   };
   const edgeX = (end: LinkEnd, gridX: number) => {
     if (end.kind === "junction") return null;

@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -7,7 +7,7 @@ import {
   useReactFlow,
   type EdgeProps,
 } from "@xyflow/react";
-import { anchorPoint, nearestAnchor, rowSnapOffsets, snapOffset } from "./anchors.js";
+import { anchorPoint, facingSides, nearestAnchor, rowSnapOffsets, snapOffset, type Rect } from "./anchors.js";
 import { midpointOf, route, toPath, type Anchor, type Side } from "./orthogonal.js";
 import { cssColor } from "../components/ColorPicker.tsx";
 import { strings } from "../i18n/strings.js";
@@ -44,12 +44,19 @@ function DiagramEdgeImpl(props: EdgeProps) {
 
   const liveSource = anchorDrag?.end === "source" ? anchorDrag : null;
   const liveTarget = anchorDrag?.end === "target" ? anchorDrag : null;
-  const source = useAnchor(props.source, liveSource?.side ?? visual.sourceHandle, liveSource?.offset ?? visual.sourceOffset, {
+  const sourceRect = useRect(props.source);
+  const targetRect = useRect(props.target);
+  const orientation = useRef<"h" | "v" | undefined>(undefined);
+  const facing = sourceRect && targetRect ? facingSides(sourceRect, targetRect, orientation.current) : null;
+  if (facing) orientation.current = facing[0] === "left" || facing[0] === "right" ? "h" : "v";
+  const sourceSide = liveSource?.side ?? (visual.sourcePinned ? visual.sourceHandle : (facing?.[0] ?? visual.sourceHandle));
+  const targetSide = liveTarget?.side ?? (visual.targetPinned ? visual.targetHandle : (facing?.[1] ?? visual.targetHandle));
+  const source = useAnchor(sourceRect, sourceSide, liveSource?.offset ?? (visual.sourcePinned || !facing ? visual.sourceOffset : 0.5), {
     x: props.sourceX,
     y: props.sourceY,
     position: props.sourcePosition,
   });
-  const target = useAnchor(props.target, liveTarget?.side ?? visual.targetHandle, liveTarget?.offset ?? visual.targetOffset, {
+  const target = useAnchor(targetRect, targetSide, liveTarget?.offset ?? (visual.targetPinned || !facing ? visual.targetOffset : 0.5), {
     x: props.targetX,
     y: props.targetY,
     position: props.targetPosition,
@@ -110,8 +117,15 @@ function DiagramEdgeImpl(props: EdgeProps) {
         strokeWidth={14}
         onClick={(event) => {
           event.stopPropagation();
+          const store = useDocumentStore.getState();
           if (data?.adopt) data.adopt();
-          else useDocumentStore.getState().setSelection([props.id]);
+          else if (event.ctrlKey || event.metaKey || event.shiftKey)
+            store.setSelection(
+              store.selection.includes(props.id)
+                ? store.selection.filter((id) => id !== props.id)
+                : [...store.selection, props.id],
+            );
+          else store.setSelection([props.id]);
         }}
         onDoubleClick={(event) => {
           event.stopPropagation();
@@ -228,7 +242,12 @@ function AnchorGrip({
         .doc.connections.find((c) => c.id === connectionId);
       if (!live) return;
       useDocumentStore.getState().updateConnection(connectionId, {
-        visual: { ...live.visual, [`${end}Handle`]: final.side, [`${end}Offset`]: final.offset },
+        visual: {
+          ...live.visual,
+          [`${end}Handle`]: final.side,
+          [`${end}Offset`]: final.offset,
+          [`${end}Pinned`]: true,
+        },
       });
     };
     window.addEventListener("pointermove", move);
@@ -257,26 +276,27 @@ function dashArray(visual: EdgeVisual, width: number): string | undefined {
   return width > 2 ? "10 6" : "6 4";
 }
 
+function useRect(elementId: string): Rect | null {
+  const node = useInternalNode(elementId);
+  if (!node?.measured?.width || !node.measured.height) return null;
+  return {
+    x: node.internals.positionAbsolute.x,
+    y: node.internals.positionAbsolute.y,
+    width: node.measured.width,
+    height: node.measured.height,
+  };
+}
+
 function useAnchor(
-  elementId: string,
+  rect: Rect | null,
   side: HandleSide | undefined,
   offset: number | undefined,
   fallback: { x: number; y: number; position: Position },
 ): Anchor {
-  const node = useInternalNode(elementId);
-  if (!side || side === "auto" || !node?.measured?.width || !node.measured.height) {
+  if (!side || side === "auto" || !rect) {
     return { point: { x: fallback.x, y: fallback.y }, side: SIDE_OF[fallback.position] };
   }
-  const { point } = anchorPoint(
-    {
-      x: node.internals.positionAbsolute.x,
-      y: node.internals.positionAbsolute.y,
-      width: node.measured.width,
-      height: node.measured.height,
-    },
-    side,
-    offset ?? 0.5,
-  );
+  const { point } = anchorPoint(rect, side, offset ?? 0.5);
   return { point, side };
 }
 

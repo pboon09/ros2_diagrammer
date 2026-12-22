@@ -198,6 +198,8 @@ export interface EdgeVisual {
   targetHandle?: HandleSide;
   sourceOffset?: number;
   targetOffset?: number;
+  sourcePinned?: boolean;
+  targetPinned?: boolean;
   label?: string | null;
   labelPosition?: number;
   hidden?: boolean;
@@ -211,6 +213,7 @@ export type LineArrows = "flow" | "both" | "none";
 export interface LineLayout {
   sides: Record<string, LineSide>;
   routes: Record<string, Vec2[]>;
+  routeEnds?: Record<string, Vec2>;
 }
 
 export interface InterfaceField {
@@ -278,6 +281,7 @@ export interface DiagramDocument {
   document: DocumentMeta;
   settings: Settings;
   lineLayout?: LineLayout;
+  arrangement?: Arrangement;
   packages: Package[];
   nodes: RosNode[];
   endpoints: Endpoint[];
@@ -287,6 +291,11 @@ export interface DiagramDocument {
   connections: ManualConnection[];
   customInterfaces: CustomInterface[];
   assets: Record<string, AssetRecord>;
+}
+
+export interface Arrangement {
+  groups: string[][];
+  locked: string[];
 }
 
 export interface AssetRecord {

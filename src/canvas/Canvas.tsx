@@ -8,6 +8,7 @@ import {
   ReactFlow,
   useReactFlow,
   useViewport,
+  ViewportPortal,
   type Node,
   type NodeChange,
 } from "@xyflow/react";
@@ -25,12 +26,16 @@ import { usePackageFrames } from "./usePackageFrames.js";
 import { useNodeDrag } from "./useNodeDrag.js";
 import { useCanvasConnections } from "./useCanvasConnections.js";
 import { usePaneInteractions } from "./usePaneInteractions.js";
+import { useSnapGuides } from "./useSnapGuides.js";
 
 export interface CanvasProps {
   onAddEndpoint: (nodeId: string, role: EndpointRole) => void;
   onSelectEndpoint: (endpointId: string) => void;
   inspectorOpen: boolean;
 }
+
+const MULTI_SELECT_KEYS = ["Control", "Meta", "Shift"];
+const PAN_BUTTONS = [1];
 
 export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: CanvasProps) {
   const doc = useDocumentStore((s) => s.doc);
@@ -86,13 +91,15 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
 
   useEffect(() => {
     setNodes((current) => {
-      const selectedIds = new Set(current.filter((n) => n.selected).map((n) => n.id));
+      const byId = new Map(current.map((n) => [n.id, n]));
       const keptFrames = current.filter((n) => n.type === "packageFrame");
       return [
         ...keptFrames,
-        ...derivedNodes.map((node) =>
-          selectedIds.has(node.id) ? { ...node, selected: true } : node,
-        ),
+        ...derivedNodes.map((node) => {
+          const prev = byId.get(node.id);
+          if (!prev?.selected && !prev?.measured) return node;
+          return { ...node, ...(prev.selected ? { selected: true } : {}), ...(prev.measured ? { measured: prev.measured } : {}) };
+        }),
       ];
     });
   }, [derivedNodes]);
@@ -121,12 +128,20 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
   nodesRef.current = nodes;
 
   const allEdges = useCanvasEdges({ doc, hiddenIds, highlight, highlighting });
+  const edgesRef = useRef(allEdges);
+  edgesRef.current = allEdges;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const { guides, startSnap, snapChanges, stopSnap } = useSnapGuides(nodesRef, edgesRef, zoomRef);
 
   const framesRef = usePackageFrames(nodes, setNodes, doc.packages, hiddenIds);
 
   const onNodesChange = useCallback(
-    (changes: NodeChange[]) => setNodes((current) => applyNodeChanges(changes, current)),
-    [],
+    (changes: NodeChange[]) => {
+      const snapped = snapChanges(changes);
+      setNodes((current) => applyNodeChanges(snapped, current));
+    },
+    [snapChanges],
   );
 
   const { onNodeDragStart, onNodeDrag, onNodeDragStop } = useNodeDrag(
@@ -165,15 +180,22 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
-      onNodeDragStart={onNodeDragStart}
+      onNodeDragStart={(event, node, dragged) => {
+        startSnap(node, dragged);
+        onNodeDragStart(event, node);
+      }}
       onNodeDrag={onNodeDrag}
-      onNodeDragStop={onNodeDragStop}
+      onNodeDragStop={(event, node, dragged) => {
+        stopSnap();
+        onNodeDragStop(event, node, dragged);
+      }}
       onConnect={onConnect}
       onReconnect={onReconnect}
       connectionMode={ConnectionMode.Loose}
       connectionLineComponent={ConnectionPreview}
       edgesReconnectable
       onSelectionChange={onSelectionChange}
+      multiSelectionKeyCode={MULTI_SELECT_KEYS}
       onPaneClick={onPaneClick}
       onPointerDown={onPaneMouseDown}
       onPaneMouseMove={onPaneMouseMove}
@@ -187,7 +209,8 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       onConnectStart={() => setConnecting(true)}
       onConnectEnd={() => setConnecting(false)}
       className={`${armedTool ? "cursor-crosshair" : ""}${connecting ? " connecting" : ""}`.trim() || undefined}
-      panOnDrag={!armedTool}
+      panOnDrag={armedTool ? false : PAN_BUTTONS}
+      selectionOnDrag={!armedTool}
       nodesDraggable={!armedTool}
       snapToGrid={doc.settings.snapToGrid}
       snapGrid={[doc.settings.gridSize, doc.settings.gridSize]}
@@ -202,6 +225,22 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
           data-export-ignore
           style={{ left: draft.x, top: draft.y, width: draft.w, height: draft.h }}
         />
+      )}
+      {guides.length > 0 && (
+        <ViewportPortal>
+          {guides.map((g) => (
+            <div
+              key={g.axis}
+              className={`snap-guide is-${g.axis}`}
+              data-export-ignore
+              style={
+                g.axis === "x"
+                  ? { left: g.at, top: g.from, height: g.to - g.from }
+                  : { top: g.at, left: g.from, width: g.to - g.from }
+              }
+            />
+          ))}
+        </ViewportPortal>
       )}
       {showMinimap && (
         <MiniMap

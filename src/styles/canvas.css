@@ -482,6 +482,17 @@
   pointer-events: auto;
   z-index: 1;
 }
+.snap-guide {
+  position: absolute;
+  z-index: 1002;
+  pointer-events: none;
+}
+.snap-guide.is-x {
+  border-left: calc(1px / var(--rf-zoom, 1)) dashed var(--accent);
+}
+.snap-guide.is-y {
+  border-top: calc(1px / var(--rf-zoom, 1)) dashed var(--accent);
+}
 .placement-ghost {
   position: fixed;
   z-index: 40;

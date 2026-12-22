@@ -32,6 +32,20 @@ const SIDE_POSITION: Record<Exclude<HandleSide, "auto">, Position> = {
   bottom: Position.Bottom,
 };
 
+export function facingSides(
+  a: Rect,
+  b: Rect,
+  previous?: "h" | "v",
+): [Exclude<HandleSide, "auto">, Exclude<HandleSide, "auto">] {
+  const gapX = Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width));
+  const gapY = Math.max(b.y - (a.y + a.height), a.y - (b.y + b.height));
+  const keep = (previous === "h" && gapX > 0) || (previous === "v" && gapY > 0);
+  if (keep ? previous === "h" : gapX >= gapY) {
+    return b.x + b.width / 2 >= a.x + a.width / 2 ? ["right", "left"] : ["left", "right"];
+  }
+  return b.y + b.height / 2 >= a.y + a.height / 2 ? ["bottom", "top"] : ["top", "bottom"];
+}
+
 export function anchorPoint(
   rect: Rect,
   side: Exclude<HandleSide, "auto">,

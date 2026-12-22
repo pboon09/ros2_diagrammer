@@ -33,6 +33,27 @@ const HEADER_FALLBACK = 24;
 const STUB = 18;
 const EMPTY_LAYOUT: LineLayout = { sides: {}, routes: {} };
 
+const lastSides = new Map<string, "left" | "right">();
+
+function shiftRoute(route: Vec2[], delta: Vec2): Vec2[] {
+  const n = route.length;
+  const weight = (i: number) => (i + 1) / (n + 1);
+  const shifted = route.map((p) => ({ ...p }));
+  for (const axis of ["x", "y"] as const) {
+    let i = 0;
+    while (i < n) {
+      let j = i;
+      while (j + 1 < n && Math.abs(route[j + 1]![axis] - route[i]![axis]) < 0.5) j += 1;
+      const w = (weight(i) + weight(j)) / 2;
+      for (let k = i; k <= j; k += 1) shifted[k]![axis] = route[k]![axis] + w * delta[axis];
+      i = j + 1;
+    }
+  }
+  return shifted;
+}
+
+const crosses = (box: Box | undefined, x: number) => !!box && x > box.x && x < box.x + box.w;
+
 let cache: {
   nodes: unknown;
   edges: unknown;
@@ -88,10 +109,51 @@ function compute(
     const stored = layout.routes[edge.id];
     const anchorEnd = source.kind === "row" ? source : target.kind === "row" ? target : null;
     const anchorBox = anchorEnd && anchorEnd.kind === "row" ? boxes.get(anchorEnd.node) : undefined;
-    const route = stored && anchorBox ? stored.map((p) => ({ x: p.x + anchorBox.x, y: p.y + anchorBox.y })) : undefined;
+    const otherEnd = anchorEnd === source ? target : source;
+    const otherBox = otherEnd.kind === "row" ? boxes.get(otherEnd.node) : undefined;
+    const savedEnd = layout.routeEnds?.[edge.id];
+    let route = stored && anchorBox ? stored.map((p) => ({ x: p.x + anchorBox.x, y: p.y + anchorBox.y })) : undefined;
+    if (route && anchorBox && otherBox && savedEnd) {
+      route = shiftRoute(route, {
+        x: otherBox.x - anchorBox.x - savedEnd.x,
+        y: otherBox.y - anchorBox.y - savedEnd.y,
+      });
+    }
+    if (
+      route?.length &&
+      ((source.kind === "row" && crosses(boxes.get(source.node), route[0]!.x)) ||
+        (target.kind === "row" && crosses(boxes.get(target.node), route[route.length - 1]!.x)))
+    ) {
+      route = undefined;
+    }
+    if (!route) {
+      for (const [end, other] of [
+        [source, target],
+        [target, source],
+      ] as const) {
+        if (end.kind !== "row" || end.side || other.kind !== "row") continue;
+        const box = boxes.get(end.node)!;
+        const far = boxes.get(other.node)!;
+        const previous = lastSides.get(`${edge.id}|${end.node}`);
+        const prefer = far.x >= box.x + box.w ? "right" : far.x + far.w <= box.x ? "left" : previous;
+        if (prefer) end.prefer = prefer;
+      }
+    }
     links.push({ id: edge.id, net: data.net, source, target, ...(route ? { route } : {}) });
   }
   const routing = routeLinks(boxes, links);
+  for (const link of links) {
+    const points = routing.links.get(link.id)?.points;
+    if (!points || points.length < 2) continue;
+    for (const [end, at] of [
+      [link.source, points[0]!],
+      [link.target, points[points.length - 1]!],
+    ] as const) {
+      if (end.kind !== "row") continue;
+      const box = boxes.get(end.node)!;
+      lastSides.set(`${link.id}|${end.node}`, at.x > box.x + box.w / 2 ? "right" : "left");
+    }
+  }
   cache = { nodes: state.nodes, edges: state.edges, version, layout, routing };
   return routing;
 }
@@ -113,7 +175,7 @@ function InterfaceEdgeImpl(props: EdgeProps) {
   const routed = routing.links.get(props.id);
   const junction = data.dot && data.to.kind === "junction" ? routing.junctions.get(data.to.id) : undefined;
   const selected = useUiStore((s) => s.selectedLine === props.id);
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, getInternalNode } = useReactFlow();
   const [drag, setDrag] = useState<{ index: number; axis: "x" | "y"; value: number } | null>(null);
 
   const base = routed?.points ?? [
@@ -165,9 +227,10 @@ function InterfaceEdgeImpl(props: EdgeProps) {
   const reset = () =>
     setLayout((layout) => {
       const { [props.id]: _route, ...routes } = layout.routes;
+      const { [props.id]: _end, ...routeEnds } = layout.routeEnds ?? {};
       const sides = { ...layout.sides };
       for (const end of [data.from, data.to]) if (end.kind === "row") delete sides[end.endpointId];
-      return { sides, routes };
+      return { sides, routes, routeEnds };
     });
 
   const startDrag = (event: React.PointerEvent, index: number, axis: "x" | "y") => {
@@ -185,7 +248,16 @@ function InterfaceEdgeImpl(props: EdgeProps) {
       const next = moved(base, { index, axis, value: valueAt(e) });
       setDrag(null);
       const route = next.slice(1, -1).map((p) => ({ x: p.x - anchor.x, y: p.y - anchor.y }));
-      setLayout((layout) => ({ ...layout, routes: { ...layout.routes, [props.id]: route } }));
+      const otherEnd = data.from.kind === "row" ? data.to : data.from;
+      const other = otherEnd.kind === "row" ? getInternalNode(otherEnd.nodeId)?.internals.positionAbsolute : undefined;
+      setLayout((layout) => {
+        const { [props.id]: _end, ...routeEnds } = layout.routeEnds ?? {};
+        return {
+          ...layout,
+          routes: { ...layout.routes, [props.id]: route },
+          routeEnds: other ? { ...routeEnds, [props.id]: { x: other.x - anchor.x, y: other.y - anchor.y } } : routeEnds,
+        };
+      });
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -196,7 +268,8 @@ function InterfaceEdgeImpl(props: EdgeProps) {
     const leavesRight = next.x > at.x;
     setLayout((layout) => {
       const { [props.id]: _route, ...routes } = layout.routes;
-      return { routes, sides: { ...layout.sides, [end.endpointId]: leavesRight ? "left" : "right" } };
+      const { [props.id]: _end, ...routeEnds } = layout.routeEnds ?? {};
+      return { routes, routeEnds, sides: { ...layout.sides, [end.endpointId]: leavesRight ? "left" : "right" } };
     });
   };
 
@@ -226,7 +299,11 @@ function InterfaceEdgeImpl(props: EdgeProps) {
         onClick={(event) => {
           event.stopPropagation();
           if (event.detail >= 2) reset();
-          else select();
+          else if (event.ctrlKey || event.metaKey || event.shiftKey) {
+            const store = useDocumentStore.getState();
+            if (!store.selection.includes(data.focus.nodeId))
+              store.setSelection([...store.selection, data.focus.nodeId]);
+          } else select();
         }}
         onDoubleClick={(event) => event.stopPropagation()}
       >

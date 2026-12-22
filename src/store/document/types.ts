@@ -1,6 +1,7 @@
 import type { StoreApi } from "zustand";
 import type {
   LineLayout,
+  Arrangement,
   Annotation,
   DiagramDocument,
   DiagramFile,
@@ -55,6 +56,7 @@ export interface DocumentActions {
   setSaveState: (state: SaveState, error?: string | null) => void;
   newDocument: () => void;
   updateLineLayout: (change: (layout: LineLayout) => LineLayout) => void;
+  updateArrangement: (change: (arrangement: Arrangement) => Arrangement) => void;
 }
 
 export type Store = { doc: DiagramDocument } & UiState & DocumentActions;

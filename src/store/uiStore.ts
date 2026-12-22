@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import type { EndpointRole, Vec2 } from "../model/types.js";
+import type { Arrangement, EndpointRole, Vec2 } from "../model/types.js";
+import { useDocumentStore } from "./documentStore.js";
 
 export type Tool =
   | "node"
@@ -254,17 +255,17 @@ export const useUiStore = create<UiStore>((set, get) => ({
     })),
   groupElements: (ids) => {
     if (ids.length < 2) return;
-    const key = `grp_${ids.join("|")}`;
-    set((s) => ({ groups: { ...s.groups, [key]: ids } }));
+    const key = ids.join("|");
+    useDocumentStore.getState().updateArrangement((a) => ({
+      ...a,
+      groups: [...a.groups.filter((g) => g.join("|") !== key), ids],
+    }));
   },
   ungroupElements: (ids) =>
-    set((s) => {
-      const next = { ...s.groups };
-      for (const [key, members] of Object.entries(next)) {
-        if (members.some((m) => ids.includes(m))) delete next[key];
-      }
-      return { groups: next };
-    }),
+    useDocumentStore.getState().updateArrangement((a) => ({
+      ...a,
+      groups: a.groups.filter((members) => !members.some((m) => ids.includes(m))),
+    })),
   membersOf: (id) => {
     for (const members of Object.values(get().groups)) {
       if (members.includes(id)) return members;
@@ -287,22 +288,23 @@ export const useUiStore = create<UiStore>((set, get) => ({
       localStorage.setItem("ros2diagrammer.highlight", next ? "on" : "off");
       return { highlightEnabled: next, focus: next ? s.focus : null };
     }),
-  toggleLocked: (ids) =>
-    set((s) => {
-      const expanded = new Set<string>();
-      for (const id of ids) {
-        for (const member of Object.values(s.groups).find((m) => m.includes(id)) ?? [id]) {
-          expanded.add(member);
-        }
+  toggleLocked: (ids) => {
+    const s = get();
+    const expanded = new Set<string>();
+    for (const id of ids) {
+      for (const member of Object.values(s.groups).find((m) => m.includes(id)) ?? [id]) {
+        expanded.add(member);
       }
-      const targets = [...expanded];
-      const allLocked = targets.every((id) => s.locked.includes(id));
-      return {
-        locked: allLocked
-          ? s.locked.filter((id) => !targets.includes(id))
-          : [...new Set([...s.locked, ...targets])],
-      };
-    }),
+    }
+    const targets = [...expanded];
+    const allLocked = targets.every((id) => s.locked.includes(id));
+    useDocumentStore.getState().updateArrangement((a) => ({
+      ...a,
+      locked: allLocked
+        ? a.locked.filter((id) => !targets.includes(id))
+        : [...new Set([...a.locked, ...targets])],
+    }));
+  },
   isLocked: (id) => get().locked.includes(id),
   setDetailRatio: (ratio) => {
     const clamped = Math.min(0.7, Math.max(0.15, ratio));
@@ -325,3 +327,15 @@ function persistLayout(drawerWidth: number, detailRatio: number, inspectorWidth:
   } catch {
   }
 }
+
+const fromArrangement = (a: Arrangement | undefined) => ({
+  groups: Object.fromEntries((a?.groups ?? []).map((g) => [`grp_${g.join("|")}`, g])),
+  locked: a?.locked ?? [],
+});
+
+useUiStore.setState(fromArrangement(useDocumentStore.getState().doc.arrangement));
+useDocumentStore.subscribe((state, prev) => {
+  if (state.doc.arrangement !== prev.doc.arrangement) {
+    useUiStore.setState(fromArrangement(state.doc.arrangement));
+  }
+});

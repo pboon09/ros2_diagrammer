@@ -47,7 +47,9 @@ function Row({
       className={`endpoint-row${
         data.highlightedEndpointIds.has(endpoint.id) ? " is-related" : ""
       }${data.conflictedEndpointIds.has(endpoint.id) ? " is-conflict" : ""}`}
-      onClick={() => data.onSelectEndpoint(endpoint.id)}
+      onClick={(event) => {
+        if (!(event.ctrlKey || event.metaKey || event.shiftKey)) data.onSelectEndpoint(endpoint.id);
+      }}
       title={data.conflictedEndpointIds.has(endpoint.id) ? conflictTitle : endpoint.interface}
     >
       <span className="ep-name" title={label}>

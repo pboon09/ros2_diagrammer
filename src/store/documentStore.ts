@@ -47,9 +47,14 @@ export const useDocumentStore = create<Store>()(
       },
       handleSet: (handleSetCallback) => {
         let timeout: ReturnType<typeof setTimeout> | undefined;
+        let first: Parameters<typeof handleSetCallback>[0] | undefined;
         return (pastState) => {
           if (timeout) clearTimeout(timeout);
-          timeout = setTimeout(() => handleSetCallback(pastState), 500);
+          else first = pastState;
+          timeout = setTimeout(() => {
+            timeout = undefined;
+            handleSetCallback(first ?? pastState);
+          }, 500);
         };
       },
     },

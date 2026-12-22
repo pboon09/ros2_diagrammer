@@ -52,6 +52,8 @@ const edgeVisual = z
     targetHandle: handleSide.optional(),
     sourceOffset: z.number().optional(),
     targetOffset: z.number().optional(),
+    sourcePinned: z.boolean().optional(),
+    targetPinned: z.boolean().optional(),
     label: z.string().nullable().optional(),
     labelPosition: z.number().optional(),
     hidden: z.boolean().optional(),
@@ -110,6 +112,13 @@ export const diagramDocumentSchema = z.object({
     .object({
       sides: z.record(z.enum(["left", "right"])),
       routes: z.record(z.array(vec2)).default({}),
+      routeEnds: z.record(vec2).optional(),
+    })
+    .optional(),
+  arrangement: z
+    .object({
+      groups: z.array(z.array(z.string())).default([]),
+      locked: z.array(z.string()).default([]),
     })
     .optional(),
   packages: z.array(

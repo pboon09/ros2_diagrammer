@@ -52,6 +52,16 @@ export const elementActions = (
               !dead.has(c.sourceElementId) &&
               !dead.has(c.targetElementId),
           ),
+          ...(s.doc.arrangement
+            ? {
+                arrangement: {
+                  groups: s.doc.arrangement.groups
+                    .map((g) => g.filter((id) => !dead.has(id)))
+                    .filter((g) => g.length > 1),
+                  locked: s.doc.arrangement.locked.filter((id) => !dead.has(id)),
+                },
+              }
+            : {}),
         }),
       };
     }),

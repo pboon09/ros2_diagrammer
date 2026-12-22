@@ -9,7 +9,7 @@ export const documentActions = (
   get: GetState,
 ): Pick<
   DocumentActions,
-  "replaceDocument" | "mergeDocument" | "updateSettings" | "setDocumentMeta" | "newDocument" | "updateLineLayout"
+  "replaceDocument" | "mergeDocument" | "updateSettings" | "setDocumentMeta" | "newDocument" | "updateLineLayout" | "updateArrangement"
 > => ({
   replaceDocument: (doc) => set({ doc: withNodesInPackages(doc), selection: [], restoredFromBrowser: false }),
 
@@ -43,7 +43,16 @@ export const documentActions = (
   updateLineLayout: (change) =>
     set((s) => {
       const current = s.doc.lineLayout ?? { sides: {}, routes: {} };
-      const next = change({ sides: { ...current.sides }, routes: { ...current.routes } });
+      const next = change({
+        sides: { ...current.sides },
+        routes: { ...current.routes },
+        ...(current.routeEnds ? { routeEnds: { ...current.routeEnds } } : {}),
+      });
       return { doc: touch({ ...s.doc, lineLayout: next }) };
+    }),
+  updateArrangement: (change) =>
+    set((s) => {
+      const current = s.doc.arrangement ?? { groups: [], locked: [] };
+      return { doc: touch({ ...s.doc, arrangement: change(current) }) };
     }),
 });

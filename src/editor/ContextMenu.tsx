@@ -66,6 +66,8 @@ function Items({ items }: { items: MenuItem[] }) {
   );
 }
 
+export const NATIVE_MENU_WINDOW_MS = 1200;
+
 export function CanvasContextMenu({
   items,
   onOpen,
@@ -85,7 +87,7 @@ export function CanvasContextMenu({
         onContextMenuCapture={(event) => {
           const target = event.target as HTMLElement;
           const editing = target.closest("input, textarea, [contenteditable='true']");
-          const again = event.timeStamp - last.current < 1200;
+          const again = event.timeStamp - last.current < NATIVE_MENU_WINDOW_MS;
           if (editing || again) {
             last.current = 0;
             event.stopPropagation();
