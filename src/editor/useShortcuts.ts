@@ -3,7 +3,7 @@ import { useDocumentStore } from "../store/documentStore.js";
 import { visibleElementCount } from "../store/emptyDocument.js";
 import { useUiStore, type Tool } from "../store/uiStore.js";
 import { ingestImage } from "./placement.js";
-import type { useCommands } from "./commands.js";
+import type { Commands } from "./commands.js";
 import type { DialogKind } from "./DialogHost.tsx";
 
 const SHORTCUT_TOOLS: Record<string, Tool> = {
@@ -16,7 +16,7 @@ const SHORTCUT_TOOLS: Record<string, Tool> = {
 };
 
 export function useShortcuts(
-  c: ReturnType<typeof useCommands>,
+  c: Commands,
   openFile: () => void,
   setDialog: (dialog: DialogKind) => void,
 ) {

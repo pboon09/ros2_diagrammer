@@ -1,3 +1,5 @@
+import type { InterfaceKind } from "./endpointKind.js";
+
 export type EndpointRole =
   | "publisher"
   | "subscriber"
@@ -248,7 +250,7 @@ export type BlockKey =
 export interface CustomInterface {
   id: string;
   packageId: string;
-  kind: "msg" | "srv" | "action";
+  kind: InterfaceKind;
   name: string;
   blocks: Partial<Record<BlockKey, InterfaceBlock>>;
 }

@@ -6,11 +6,11 @@ import { transaction, useDocumentStore } from "../store/documentStore.js";
 import { isEmptyDocument } from "../store/emptyDocument.js";
 import { INTERFACE_DRAG_TYPE } from "../panels/interfaces/InterfacesPanel.tsx";
 import { insertLibraryItem, LIBRARY_DRAG_TYPE } from "../panels/library/catalog.ts";
-import type { useCommands } from "./commands.js";
+import type { Commands } from "./commands.js";
 import { ingestImage, placeAt } from "./placement.js";
 
 export function useFileImport(
-  c: ReturnType<typeof useCommands>,
+  c: Commands,
   onImported: (summary: ImportSummary) => Promise<void>,
   setToast: (message: string | null) => void,
   setMergeCandidate: (doc: DiagramDocument | null) => void,

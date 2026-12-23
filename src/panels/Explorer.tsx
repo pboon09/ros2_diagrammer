@@ -10,7 +10,7 @@ import {
   PackageIcon,
   RosNode as NodeIcon,
   Search,
-  Trash as Trash2,
+  Trash,
 } from "../components/icons.tsx";
 import { strings } from "../i18n/strings.js";
 import { transaction, useDocumentStore } from "../store/documentStore.js";
@@ -20,24 +20,16 @@ import { nextName } from "../editor/clipboard.js";
 import { deviceCategoryOf, fileIconFor } from "../editor/elementKinds.js";
 import { cssColor } from "../components/ColorPicker.tsx";
 import { nameError } from "../validate/validate.js";
-import { roleColor, shortType } from "../canvas/roles.js";
+import { ROLE_ORDER, roleColor, shortType } from "../canvas/roles.js";
+import { toggleSet } from "../components/primitives.tsx";
 import type { Endpoint, EndpointRole, RosNode } from "../model/types.js";
 
-export interface ExplorerProps {
+interface ExplorerProps {
   hiddenIds: Set<string>;
   onToggleHidden: (id: string) => void;
   isolatedName: string | null;
   onIsolate: (resolvedName: string | null) => void;
 }
-
-const ROLE_ORDER: EndpointRole[] = [
-  "publisher",
-  "subscriber",
-  "serviceServer",
-  "serviceClient",
-  "actionServer",
-  "actionClient",
-];
 
 const ROLE_SHORT: Record<EndpointRole, string> = {
   publisher: "pub",
@@ -91,13 +83,6 @@ export function Explorer({ hiddenIds, onToggleHidden, isolatedName, onIsolate }:
     for (const list of map.values()) list.sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
     return map;
   }, [doc.endpoints]);
-
-  const toggleSet = (set: Set<string>, id: string) => {
-    const next = new Set(set);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    return next;
-  };
 
   const reveal = (id: string) => {
     const node = getInternalNode(id);
@@ -183,7 +168,7 @@ export function Explorer({ hiddenIds, onToggleHidden, isolatedName, onIsolate }:
             remove(multi ? selection : ids, multi ? strings.panels.confirmDeleteSelection(selection.length) : confirm);
           }}
         >
-          <Trash2 size={14} />
+          <Trash size={14} />
         </button>
       </span>
     );
@@ -524,7 +509,7 @@ export function Explorer({ hiddenIds, onToggleHidden, isolatedName, onIsolate }:
                         {looseOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                       </span>
                       <PackageIcon size={16} className="outline-pkg-icon" />
-                      <span className="outline-name">No package</span>
+                      <span className="outline-name">{strings.editor.packageNone}</span>
                       <span className="outline-badge">{loose.length}</span>
                     </div>
                     {looseOpen && <ul role="group">{looseVisible.map((n) => nodeRow(n, 1))}</ul>}
@@ -557,7 +542,7 @@ export function Explorer({ hiddenIds, onToggleHidden, isolatedName, onIsolate }:
             {files.length > 0 && (
               section(
                 "__files",
-                "Files",
+                strings.panels.files,
                 doc.files.length,
                 doc.files.map((f) => f.id),
                 files.map((file) => {

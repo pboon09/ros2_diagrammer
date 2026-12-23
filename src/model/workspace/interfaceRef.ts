@@ -1,21 +1,19 @@
 import type { DiagramDocument, Endpoint, RosNode } from "../types.js";
-import { toIdentifier } from "./names.js";
+import { KIND_OF_ROLE, type InterfaceKind } from "../endpointKind.js";
+import { toIdentifier, uniqueName } from "./names.js";
 
 export interface InterfaceRef {
   pkg: string;
-  kind: "msg" | "srv" | "action";
+  kind: InterfaceKind;
   name: string;
 }
-
-export const defaultKind = (role: Endpoint["role"]): InterfaceRef["kind"] =>
-  role.startsWith("service") ? "srv" : role.startsWith("action") ? "action" : "msg";
 
 export function parseInterface(raw: string, role: Endpoint["role"]): InterfaceRef | null {
   const [a, b, c, ...extra] = raw.trim().split("/").filter(Boolean);
   if (a && b && c && !extra.length && ["msg", "srv", "action"].includes(b)) {
     return { pkg: a, kind: b as InterfaceRef["kind"], name: c };
   }
-  if (a && b && !c) return { pkg: a, kind: defaultKind(role), name: b };
+  if (a && b && !c) return { pkg: a, kind: KIND_OF_ROLE[role], name: b };
   return null;
 }
 
@@ -45,14 +43,12 @@ export function resolveEndpoints(doc: DiagramDocument, node: RosNode): ResolvedE
   return doc.endpoints
     .filter((e) => e.nodeId === node.id && e.role in ROLE_SUFFIX)
     .map((endpoint, index) => {
-      const kind = defaultKind(endpoint.role);
+      const kind = KIND_OF_ROLE[endpoint.role];
       const candidate = parseInterface(endpoint.interface, endpoint.role);
       const parsed = candidate?.kind === kind ? candidate : null;
       const type = parsed ?? PLACEHOLDER[kind];
-      let ident = toIdentifier(endpoint.name, `${endpoint.role}_${index}`).toLowerCase();
-      ident = `${ident}_${ROLE_SUFFIX[endpoint.role]}`;
-      const stem = ident;
-      for (let n = 2; used.has(ident); n++) ident = `${stem}_${n}`;
+      const leaf = toIdentifier(endpoint.name, `${endpoint.role}_${index}`).toLowerCase();
+      const ident = uniqueName(`${leaf}_${ROLE_SUFFIX[endpoint.role]}`, used);
       used.add(ident);
       return { endpoint, type, placeholder: !parsed, topic: codeName(endpoint, index), ident };
     });

@@ -66,6 +66,15 @@ function Row({
 const CARD_MIN = 248;
 const CARD_MAX = 600;
 const CARD_PADDING = 44;
+const KIND_BADGE_WIDTH = 88;
+const HEADER_EXTRA_WIDTH = 44;
+const ROW_NAME_TYPE_GAP = 24;
+const ROW_TRAILING_WIDTH = 10;
+// Must match the node card fonts in styles/canvas.css.
+const EXEC_FONT = "600 15px";
+const NAME_FONT = "400 13px";
+const ENDPOINT_NAME_FONT = "400 14px";
+const ENDPOINT_TYPE_FONT = "400 12.5px";
 
 let fontCache: { sans: string; mono: string } | null = null;
 function fonts() {
@@ -112,15 +121,15 @@ function NodeCardNodeImpl({ data, selected }: NodeProps) {
         )}`,
     );
     const { sans, mono } = fonts();
-    const badges = (node.kind && node.kind !== "regular" ? 88 : 0) + 44;
+    const badges = (node.kind && node.kind !== "regular" ? KIND_BADGE_WIDTH : 0) + HEADER_EXTRA_WIDTH;
     const header = Math.max(
-      textWidth(node.executable, `600 15px ${sans}`) + badges,
-      textWidth(`${pkg?.namespace ?? ""}/${node.nodeName}`, `400 13px ${sans}`),
+      textWidth(node.executable, `${EXEC_FONT} ${sans}`) + badges,
+      textWidth(`${pkg?.namespace ?? ""}/${node.nodeName}`, `${NAME_FONT} ${sans}`),
     );
     const widest = endpoints.reduce((max, e, i) => {
       const label = cardData.resolvedNames ? finalEndpointName(e, node, pkg) : e.name;
       const type = rows[i]!.slice(rows[i]!.lastIndexOf(" : ") + 3);
-      return Math.max(max, textWidth(label, `400 14px ${sans}`) + 24 + textWidth(type, `400 12.5px ${mono}`) + 10);
+      return Math.max(max, textWidth(label, `${ENDPOINT_NAME_FONT} ${sans}`) + ROW_NAME_TYPE_GAP + textWidth(type, `${ENDPOINT_TYPE_FONT} ${mono}`) + ROW_TRAILING_WIDTH);
     }, header);
     return Math.min(CARD_MAX, Math.max(CARD_MIN, Math.ceil(widest + CARD_PADDING)));
   }, [endpoints, node, pkg, cardData.showPrefix, cardData.resolvedNames]);

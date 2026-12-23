@@ -4,10 +4,7 @@ import type { RuleContext } from "./context.js";
 export function checkInterfaces({ doc, database, push, packagesById, nodesById }: RuleContext): void {
   if (database) {
     for (const endpoint of doc.endpoints) {
-      const parts = endpoint.interface.split("/");
-      const known =
-        parts.length === 3 &&
-        database.byKey.has(entryKey({ package: parts[0]!, kind: parts[1] as "msg", name: parts[2]! }));
+      const known = endpoint.interface.split("/").length === 3 && database.byKey.has(endpoint.interface);
       const custom = doc.customInterfaces.some((ci) => {
         const pkg = packagesById.get(ci.packageId);
         return pkg ? `${pkg.name}/${ci.kind}/${ci.name}` === endpoint.interface : false;

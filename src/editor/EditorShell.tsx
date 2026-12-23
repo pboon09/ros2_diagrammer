@@ -168,7 +168,7 @@ function ShellBody({ database }: { database: InterfaceDatabase | null }) {
             onDragOver={(event) => event.preventDefault()}
             onDrop={makeCanvasDrop(screenToFlowPosition, addEndpoint, handleFile)}
           >
-            <Canvas onAddEndpoint={onAddEndpoint} onSelectEndpoint={onSelectEndpoint} inspectorOpen={false} />
+            <Canvas onAddEndpoint={onAddEndpoint} onSelectEndpoint={onSelectEndpoint} />
             {isEmptyDocument(doc) && (
               <div className="canvas-empty">
                 <div className="start-card">

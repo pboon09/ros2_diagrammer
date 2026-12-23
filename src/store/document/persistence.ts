@@ -21,6 +21,9 @@ export interface SavedVersion {
 }
 
 const SNAPSHOT_EVERY_MS = 3 * 60_000;
+const AUTOSAVE_DELAY_MS = 800;
+const SALVAGE_ROUNDS = 50;
+export const UNDO_LIMIT = 120;
 const CONFLICT_MESSAGE =
   "This diagram was changed in another tab or window. Choose which version to keep.";
 
@@ -41,7 +44,7 @@ function salvage(value: unknown): { doc: DiagramDocument; dropped: number } | nu
     return null;
   }
   let dropped = 0;
-  for (let round = 0; round < 50; round += 1) {
+  for (let round = 0; round < SALVAGE_ROUNDS; round += 1) {
     const checked = readDocument(JSON.stringify(raw));
     if (checked.ok) {
       const doc = checked.document;
@@ -67,8 +70,6 @@ function salvage(value: unknown): { doc: DiagramDocument; dropped: number } | nu
 }
 
 export function createPersistence(store: DocumentStore) {
-  const HISTORY_LIMIT = 120;
-
   function transaction<T>(run: () => T): T {
     const temporalStore = store.temporal;
     const before = store.getState().doc;
@@ -81,7 +82,7 @@ export function createPersistence(store: DocumentStore) {
       if (after !== before) {
         const { pastStates } = temporalStore.getState();
         temporalStore.setState({
-          pastStates: [...pastStates, { doc: before }].slice(-HISTORY_LIMIT),
+          pastStates: [...pastStates, { doc: before }].slice(-UNDO_LIMIT),
           futureStates: [],
         });
       }
@@ -206,7 +207,7 @@ export function createPersistence(store: DocumentStore) {
       dirty = true;
       if (!restored) return;
       if (saveTimer) clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => void saveNow(), 800);
+      saveTimer = setTimeout(() => void saveNow(), AUTOSAVE_DELAY_MS);
     });
 
     const onVisibility = () => {

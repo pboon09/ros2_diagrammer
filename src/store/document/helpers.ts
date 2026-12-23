@@ -2,6 +2,7 @@ import type { DiagramDocument, Vec2 } from "../../model/types.js";
 import { APP_VERSION } from "../emptyDocument.js";
 
 export const trackedKeys = ["doc"] as const;
+export const ACCENT_COLOR = "#FD5E02";
 
 export const touch = (doc: DiagramDocument): DiagramDocument => ({
   ...doc,

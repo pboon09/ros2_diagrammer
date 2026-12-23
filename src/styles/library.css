@@ -142,35 +142,6 @@
   font-size: var(--fs-lg);
   font-weight: 600;
 }
-.start-card-steps {
-  margin: var(--sp-3) 0 var(--sp-4);
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-  color: var(--text);
-}
-.start-card-steps li {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  counter-increment: step;
-}
-.start-card-steps li::before {
-  content: counter(step);
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-.start-card-steps li + li {
-  margin-top: var(--sp-2);
-}
 .start-card-actions {
   display: flex;
   flex-wrap: wrap;

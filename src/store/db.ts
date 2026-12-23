@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { DiagramDocument } from "../model/types.js";
+import type { InterfaceKind } from "../model/endpointKind.js";
 
 export interface StoredDocument {
   id: string;
@@ -18,7 +19,7 @@ export interface StoredAsset {
 export interface StoredLocalInterface {
   key: string;
   package: string;
-  kind: "msg" | "srv" | "action";
+  kind: InterfaceKind;
   name: string;
   definition: string;
   sourceLabel: string;
@@ -49,7 +50,7 @@ class DiagrammerDatabase extends Dexie {
 
 export const db = new DiagrammerDatabase();
 export const CURRENT_DOCUMENT_ID = "current";
-const HISTORY_LIMIT = 30;
+const VERSION_LIMIT = 30;
 
 export async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -76,7 +77,7 @@ export async function pushHistory(json: string) {
   if (latest?.json === json) return;
   await db.history.add({ savedAt: Date.now(), json });
   const all = await db.history.orderBy("savedAt").toArray();
-  const excess = all.slice(0, Math.max(0, all.length - HISTORY_LIMIT));
+  const excess = all.slice(0, Math.max(0, all.length - VERSION_LIMIT));
   if (excess.length) {
     await db.history.bulkDelete(excess.map((entry) => entry.id!).filter(Boolean));
   }

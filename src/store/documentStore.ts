@@ -1,8 +1,6 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
-import { writeCanonical } from "../model/canonicalWriter.js";
 import type { DiagramDocument } from "../model/types.js";
-import { overrideKey } from "../model/types.js";
 import { emptyDocument } from "./emptyDocument.js";
 import { trackedKeys } from "./document/helpers.js";
 import { connectionActions } from "./document/connectionActions.js";
@@ -11,10 +9,12 @@ import { elementActions } from "./document/elementActions.js";
 import { endpointActions } from "./document/endpointActions.js";
 import { nodeActions } from "./document/nodeActions.js";
 import { packageActions } from "./document/packageActions.js";
-import { createPersistence } from "./document/persistence.js";
+import { UNDO_LIMIT, createPersistence } from "./document/persistence.js";
 import { selectionActions } from "./document/selectionActions.js";
 import { shapeActions } from "./document/shapeActions.js";
 import type { Store } from "./document/types.js";
+
+const UNDO_GROUP_MS = 500;
 
 export type { SaveState, Store, UiState } from "./document/types.js";
 
@@ -37,7 +37,7 @@ export const useDocumentStore = create<Store>()(
       ...selectionActions(set),
     }),
     {
-      limit: 120,
+      limit: UNDO_LIMIT,
       equality: (past: { doc: DiagramDocument }, current: { doc: DiagramDocument }) =>
         past.doc === current.doc,
       partialize: (state) => {
@@ -54,16 +54,12 @@ export const useDocumentStore = create<Store>()(
           timeout = setTimeout(() => {
             timeout = undefined;
             handleSetCallback(first ?? pastState);
-          }, 500);
+          }, UNDO_GROUP_MS);
         };
       },
     },
   ),
 );
-
-export const overrideKeyFor = overrideKey;
-
-export const serializeDocument = (doc: DiagramDocument) => writeCanonical(doc);
 
 export const {
   transaction,

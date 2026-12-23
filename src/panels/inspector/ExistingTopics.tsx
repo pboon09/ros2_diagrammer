@@ -4,7 +4,7 @@ import { finalEndpointName } from "../../model/resolve.js";
 import type { DiagramDocument, Endpoint, EndpointRole } from "../../model/types.js";
 import { COMPATIBLE_ROLES } from "../../canvas/roles.js";
 
-export interface TopicSuggestion {
+interface TopicSuggestion {
   name: string;
   scope: Endpoint["nameScope"];
   interfaceType: string;
@@ -24,30 +24,28 @@ export function useTopicSuggestions(
 }
 
 function collect(doc: DiagramDocument, role: EndpointRole): TopicSuggestion[] {
-  {
-    const counterpart = COMPATIBLE_ROLES[role];
-    const seen = new Set<string>();
-    const out: TopicSuggestion[] = [];
-    for (const endpoint of doc.endpoints) {
-      if (endpoint.role !== counterpart) continue;
-      const node = doc.nodes.find((n) => n.id === endpoint.nodeId);
-      if (!node) continue;
-      const pkg = node.packageId
-        ? (doc.packages.find((p) => p.id === node.packageId) ?? null)
-        : null;
-      const resolved = finalEndpointName(endpoint, node, pkg);
-      const key = `${resolved}|${endpoint.interface}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({
-        name: resolved,
-        scope: "absolute",
-        interfaceType: endpoint.interface,
-        publisher: node.nodeName,
-      });
-    }
-    return out;
+  const counterpart = COMPATIBLE_ROLES[role];
+  const seen = new Set<string>();
+  const out: TopicSuggestion[] = [];
+  for (const endpoint of doc.endpoints) {
+    if (endpoint.role !== counterpart) continue;
+    const node = doc.nodes.find((n) => n.id === endpoint.nodeId);
+    if (!node) continue;
+    const pkg = node.packageId
+      ? (doc.packages.find((p) => p.id === node.packageId) ?? null)
+      : null;
+    const resolved = finalEndpointName(endpoint, node, pkg);
+    const key = `${resolved}|${endpoint.interface}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      name: resolved,
+      scope: "absolute",
+      interfaceType: endpoint.interface,
+      publisher: node.nodeName,
+    });
   }
+  return out;
 }
 
 export function ExistingTopics({

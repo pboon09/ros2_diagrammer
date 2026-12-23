@@ -33,27 +33,33 @@ export const DRAWER_MAX = 480;
 export const INSPECTOR_MIN = 260;
 export const INSPECTOR_MAX = 520;
 export const INSPECTOR_DEFAULT = 300;
+const DRAWER_DEFAULT = 300;
+const DETAIL_MIN = 0.15;
+const DETAIL_MAX = 0.7;
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+const writeStorage = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+  }
+};
 
 const readLayout = (): {
   drawerWidth: number;
   detailRatio: number;
   inspectorWidth: number;
 } => {
-  const fallback = { drawerWidth: 300, detailRatio: 0.4, inspectorWidth: INSPECTOR_DEFAULT };
+  const fallback = { drawerWidth: DRAWER_DEFAULT, detailRatio: 0.4, inspectorWidth: INSPECTOR_DEFAULT };
   try {
     const raw = localStorage.getItem(LAYOUT_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<typeof fallback>;
     return {
-      drawerWidth: Math.min(
-        DRAWER_MAX,
-        Math.max(DRAWER_MIN, parsed.drawerWidth ?? fallback.drawerWidth),
-      ),
-      detailRatio: Math.min(0.7, Math.max(0.15, parsed.detailRatio ?? fallback.detailRatio)),
-      inspectorWidth: Math.min(
-        INSPECTOR_MAX,
-        Math.max(INSPECTOR_MIN, parsed.inspectorWidth ?? fallback.inspectorWidth),
-      ),
+      drawerWidth: clamp(parsed.drawerWidth ?? fallback.drawerWidth, DRAWER_MIN, DRAWER_MAX),
+      detailRatio: clamp(parsed.detailRatio ?? fallback.detailRatio, DETAIL_MIN, DETAIL_MAX),
+      inspectorWidth: clamp(parsed.inspectorWidth ?? fallback.inspectorWidth, INSPECTOR_MIN, INSPECTOR_MAX),
     };
   } catch {
     return fallback;
@@ -71,12 +77,7 @@ const readPanels = (): { left: boolean; right: boolean } => {
     return { left: true, right: true };
   }
 };
-const persistPanels = (left: boolean, right: boolean) => {
-  try {
-    localStorage.setItem(PANELS_KEY, JSON.stringify({ left, right }));
-  } catch {
-  }
-};
+const persistPanels = (left: boolean, right: boolean) => writeStorage(PANELS_KEY, JSON.stringify({ left, right }));
 
 const readRecent = (): string[] => {
   try {
@@ -156,21 +157,24 @@ interface UiStore {
   isLocked: (id: string) => boolean;
 }
 
+const initialPanels = readPanels();
+const initialLayout = readLayout();
+
 export const useUiStore = create<UiStore>((set, get) => ({
   armedTool: null,
   stickyTool: false,
-  drawerOpen: readPanels().left,
+  drawerOpen: initialPanels.left,
   drawerTab: "explorer",
-  inspectorPinned: readPanels().right,
+  inspectorPinned: initialPanels.right,
   contextMenu: null,
   cursor: null,
   hiddenIds: new Set(),
   isolatedName: null,
   showMinimap: false,
   recentInterfaces: readRecent(),
-  drawerWidth: readLayout().drawerWidth,
-  detailRatio: readLayout().detailRatio,
-  inspectorWidth: readLayout().inspectorWidth,
+  drawerWidth: initialLayout.drawerWidth,
+  detailRatio: initialLayout.detailRatio,
+  inspectorWidth: initialLayout.inspectorWidth,
   renameRequestId: null,
   addingEndpoint: null,
   verticalAlign: {},
@@ -219,10 +223,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
       0,
       RECENT_LIMIT,
     );
-    try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-    } catch {
-    }
+    writeStorage(RECENT_KEY, JSON.stringify(next));
     set({ recentInterfaces: next });
   },
   clearRecentInterfaces: () => {
@@ -234,14 +235,11 @@ export const useUiStore = create<UiStore>((set, get) => ({
   },
   removeRecentInterface: (key) => {
     const next = get().recentInterfaces.filter((k) => k !== key);
-    try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-    } catch {
-    }
+    writeStorage(RECENT_KEY, JSON.stringify(next));
     set({ recentInterfaces: next });
   },
   setDrawerWidth: (width) => {
-    const clamped = Math.min(DRAWER_MAX, Math.max(DRAWER_MIN, Math.round(width)));
+    const clamped = clamp(Math.round(width), DRAWER_MIN, DRAWER_MAX);
     set({ drawerWidth: clamped });
     persistLayout(clamped, get().detailRatio, get().inspectorWidth);
   },
@@ -307,25 +305,19 @@ export const useUiStore = create<UiStore>((set, get) => ({
   },
   isLocked: (id) => get().locked.includes(id),
   setDetailRatio: (ratio) => {
-    const clamped = Math.min(0.7, Math.max(0.15, ratio));
+    const clamped = clamp(ratio, DETAIL_MIN, DETAIL_MAX);
     set({ detailRatio: clamped });
     persistLayout(get().drawerWidth, clamped, get().inspectorWidth);
   },
   setInspectorWidth: (width) => {
-    const clamped = Math.min(INSPECTOR_MAX, Math.max(INSPECTOR_MIN, Math.round(width)));
+    const clamped = clamp(Math.round(width), INSPECTOR_MIN, INSPECTOR_MAX);
     set({ inspectorWidth: clamped });
     persistLayout(get().drawerWidth, get().detailRatio, clamped);
   },
 }));
 
 function persistLayout(drawerWidth: number, detailRatio: number, inspectorWidth: number) {
-  try {
-    localStorage.setItem(
-      LAYOUT_KEY,
-      JSON.stringify({ drawerWidth, detailRatio, inspectorWidth }),
-    );
-  } catch {
-  }
+  writeStorage(LAYOUT_KEY, JSON.stringify({ drawerWidth, detailRatio, inspectorWidth }));
 }
 
 const fromArrangement = (a: Arrangement | undefined) => ({

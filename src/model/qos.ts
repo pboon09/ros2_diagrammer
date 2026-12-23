@@ -47,16 +47,6 @@ export function matchedPreset(q: QosProfile): Exclude<QosPreset, "custom"> | nul
   return sameQosValues(q, QOS_PRESETS[q.preset]) ? q.preset : null;
 }
 
-export function qosSummary(q: QosProfile | undefined): string {
-  if (!q || isDefaultQos(q)) return "";
-  if (q.preset === "system_default" && matchedPreset(q)) return "SYS";
-  const parts: string[] = [];
-  parts.push(q.reliability === "best_effort" ? "BE" : "R");
-  if (q.durability === "transient_local") parts.push("TL");
-  parts.push(q.history === "keep_all" ? "all" : String(q.depth));
-  return parts.join(" · ");
-}
-
 export function qosDescription(q: QosProfile | undefined): string {
   const p = q ?? DEFAULT_QOS;
   const history = p.history === "keep_all" ? "keep all" : `keep last ${p.depth}`;

@@ -28,16 +28,15 @@ import { useCanvasConnections } from "./useCanvasConnections.js";
 import { usePaneInteractions } from "./usePaneInteractions.js";
 import { useSnapGuides } from "./useSnapGuides.js";
 
-export interface CanvasProps {
+interface CanvasProps {
   onAddEndpoint: (nodeId: string, role: EndpointRole) => void;
   onSelectEndpoint: (endpointId: string) => void;
-  inspectorOpen: boolean;
 }
 
 const MULTI_SELECT_KEYS = ["Control", "Meta", "Shift"];
 const PAN_BUTTONS = [1];
 
-export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: CanvasProps) {
+export function Canvas({ onAddEndpoint, onSelectEndpoint }: CanvasProps) {
   const doc = useDocumentStore((s) => s.doc);
   const selection = useDocumentStore((s) => s.selection);
   const setSelection = useDocumentStore((s) => s.setSelection);
@@ -170,7 +169,6 @@ export function Canvas({ onAddEndpoint, onSelectEndpoint, inspectorOpen }: Canva
       return;
     }
     fitView({ padding: 0.15, maxZoom: 1.2 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

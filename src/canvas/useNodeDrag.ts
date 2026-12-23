@@ -5,6 +5,18 @@ import { useDocumentStore } from "../store/documentStore.js";
 import { duplicateElements } from "../editor/clipboard.js";
 import { useUiStore } from "../store/uiStore.js";
 import type { NodeCardData } from "./NodeCardNode.tsx";
+import { NODE_CARD_FALLBACK_HEIGHT } from "./canvasConfig.js";
+
+function frameUnder(n: Node, frames: Node[], width: number, height: number, packageId: string | null | undefined) {
+  const cx = n.position.x + (n.measured?.width ?? width) / 2;
+  const cy = n.position.y + (n.measured?.height ?? height) / 2;
+  return frames.find(
+    (f) =>
+      f.id !== packageId &&
+      cx >= f.position.x && cx <= f.position.x + (f.width ?? 0) &&
+      cy >= f.position.y && cy <= f.position.y + (f.height ?? 0),
+  );
+}
 
 export function useNodeDrag(
   doc: DiagramDocument,
@@ -112,27 +124,13 @@ export function useNodeDrag(
         for (const n of nodesRef.current) {
           if (!ids.has(n.id) || n.type !== "rosNode") continue;
           const card = (n.data as unknown as NodeCardData).node;
-          const cx = n.position.x + (n.measured?.width ?? card.visual.width) / 2;
-          const cy = n.position.y + (n.measured?.height ?? 120) / 2;
-          const into = framesRef.current.find(
-            (f) =>
-              f.id !== card.packageId &&
-              cx >= f.position.x && cx <= f.position.x + (f.width ?? 0) &&
-              cy >= f.position.y && cy <= f.position.y + (f.height ?? 0),
-          );
+          const into = frameUnder(n, framesRef.current, card.visual.width, NODE_CARD_FALLBACK_HEIGHT, card.packageId);
           if (into) store.updateNode(n.id, { packageId: into.id });
         }
         for (const n of nodesRef.current) {
           if (!ids.has(n.id) || n.type !== "file") continue;
           const file = (n.data as { file: DiagramFile }).file;
-          const cx = n.position.x + (n.measured?.width ?? file.visual.size.width) / 2;
-          const cy = n.position.y + (n.measured?.height ?? file.visual.size.height) / 2;
-          const into = framesRef.current.find(
-            (f) =>
-              f.id !== file.packageId &&
-              cx >= f.position.x && cx <= f.position.x + (f.width ?? 0) &&
-              cy >= f.position.y && cy <= f.position.y + (f.height ?? 0),
-          );
+          const into = frameUnder(n, framesRef.current, file.visual.size.width, file.visual.size.height, file.packageId);
           if (into) store.updateFile(n.id, { packageId: into.id });
         }
       }

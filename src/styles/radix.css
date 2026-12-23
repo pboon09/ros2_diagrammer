@@ -114,16 +114,6 @@
   flex: 0 0 auto;
 }
 
-.popover {
-  z-index: 95;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
-  animation: fade-in 90ms var(--ease);
-}
-
 .dialog-overlay {
   position: fixed;
   inset: 0;
@@ -214,9 +204,3 @@
   }
 }
 
-.overlay-panel {
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-lg);
-  color: var(--text);
-}

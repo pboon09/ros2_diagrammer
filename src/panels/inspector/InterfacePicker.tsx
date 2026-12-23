@@ -2,13 +2,17 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { strings } from "../../i18n/strings.js";
 import type { EndpointRole } from "../../model/types.js";
 import {
-  KIND_FOR_ROLE,
   searchInterfaces,
-  typeString,
+  entryKey,
   type InterfaceDatabase,
 } from "../../model/interfaceRegistry.js";
+import { KIND_OF_ROLE } from "../../model/endpointKind.js";
 
-export interface InterfacePickerProps {
+const RESULT_LIMIT = 20;
+const MENU_ROOM = 240;
+const MENU_OFFSET = 36;
+
+interface InterfacePickerProps {
   database: InterfaceDatabase | null;
   role: EndpointRole;
   value: string;
@@ -30,14 +34,14 @@ export function InterfacePicker({
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapper = useRef<HTMLDivElement>(null);
   const [flip, setFlip] = useState(false);
-  const kind = KIND_FOR_ROLE[role];
+  const kind = KIND_OF_ROLE[role];
 
   useEffect(() => inputRef.current?.focus(), []);
 
   const results = useMemo(
     () =>
       database && query.trim()
-        ? searchInterfaces(database, query, kind, enabledPackages, 20)
+        ? searchInterfaces(database, query, kind, enabledPackages, RESULT_LIMIT)
         : [],
     [database, query, kind, enabledPackages],
   );
@@ -45,7 +49,7 @@ export function InterfacePicker({
   useLayoutEffect(() => {
     const box = wrapper.current?.getBoundingClientRect();
     if (!box) return;
-    setFlip(box.bottom + 240 > window.innerHeight);
+    setFlip(box.bottom + MENU_ROOM > window.innerHeight);
   }, [results.length]);
 
   useEffect(() => {
@@ -79,7 +83,7 @@ export function InterfacePicker({
             setActive((i) => Math.max(i - 1, 0));
           } else if (event.key === "Enter" && results[active]) {
             event.preventDefault();
-            onPick(typeString(results[active]!));
+            onPick(entryKey(results[active]!));
           } else if (event.key === "Escape") {
             onClose();
           }
@@ -100,11 +104,11 @@ export function InterfacePicker({
             maxHeight: 220,
             overflowY: "auto",
             overflowX: "hidden",
-            ...(flip ? { bottom: 36 } : { top: 36 }),
+            ...(flip ? { bottom: MENU_OFFSET } : { top: MENU_OFFSET }),
           }}
         >
           {results.map((entry, index) => {
-            const full = typeString(entry);
+            const full = entryKey(entry);
             return (
               <li key={full}>
                 <button

@@ -37,12 +37,12 @@ export const nodeActions = (
     if (partial?.executable === undefined) node.executable = executableFor(node.executable, node.language);
     const current = get();
     const known = node.packageId && current.doc.packages.some((p) => p.id === node.packageId && p.kind === "pkg");
-    const created = known
-      ? null
-      : choosePackage(current.doc, current.selection, node.visual.position) === null
-        ? newPackage({ name: uniquePackageName(current.doc) }, { x: node.visual.position.x, y: node.visual.position.y })
-        : null;
-    if (!known) node.packageId = created ? created.id : choosePackage(current.doc, current.selection, node.visual.position);
+    const chosen = known ? null : choosePackage(current.doc, current.selection, node.visual.position);
+    const created =
+      known || chosen !== null
+        ? null
+        : newPackage({ name: uniquePackageName(current.doc) }, { x: node.visual.position.x, y: node.visual.position.y });
+    if (!known) node.packageId = created ? created.id : chosen;
     set((s) => ({
       doc: touch({
         ...s.doc,

@@ -4,6 +4,7 @@ import type { DiagramDocument, DiagramFile } from "../model/types.js";
 import type { useUiStore } from "../store/uiStore.js";
 import type { NodeCardData } from "./NodeCardNode.tsx";
 import { FRAME_HEADER, FRAME_PADDING, type PackageFrameData } from "./PackageFrame.tsx";
+import { NODE_CARD_FALLBACK_HEIGHT } from "./canvasConfig.js";
 
 type UiState = ReturnType<typeof useUiStore.getState>;
 
@@ -33,7 +34,7 @@ export function usePackageFrames(
         for (const m of members) {
           const fallback =
             m.type === "rosNode"
-              ? { w: (m.data as unknown as NodeCardData).node.visual.width, h: 120 }
+              ? { w: (m.data as unknown as NodeCardData).node.visual.width, h: NODE_CARD_FALLBACK_HEIGHT }
               : { w: (m.data as { file: DiagramFile }).file.visual.size.width, h: 56 };
           left = Math.min(left, m.position.x);
           top = Math.min(top, m.position.y);

@@ -7,7 +7,7 @@ export interface Anchor {
   side: Side;
 }
 
-export interface MovableSegment {
+interface MovableSegment {
   index: number;
   axis: "x" | "y";
   midpoint: Vec2;
@@ -20,6 +20,7 @@ export interface Route {
 }
 
 const STUB = 20;
+const HORIZONTAL_LABEL_BIAS = 1.6;
 const NORMAL: Record<Side, Vec2> = {
   left: { x: -1, y: 0 },
   right: { x: 1, y: 0 },
@@ -96,8 +97,8 @@ export function midpointOf(points: Vec2[]): Vec2 {
     const b = points[i + 1]!;
     const horizontal = Math.abs(a.y - b.y) < 0.5;
     const length = Math.hypot(b.x - a.x, b.y - a.y);
-    const score = horizontal ? length * 1.6 : length;
-    const bestScore = best.horizontal ? best.length * 1.6 : best.length;
+    const score = horizontal ? length * HORIZONTAL_LABEL_BIAS : length;
+    const bestScore = best.horizontal ? best.length * HORIZONTAL_LABEL_BIAS : best.length;
     if (score > bestScore) best = { horizontal, length, a, b };
   }
   return { x: (best.a.x + best.b.x) / 2, y: (best.a.y + best.b.y) / 2 };

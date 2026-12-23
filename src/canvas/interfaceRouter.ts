@@ -19,7 +19,7 @@ export interface Link {
   route?: Vec2[];
 }
 
-export interface RoutedLink {
+interface RoutedLink {
   points: Vec2[];
   anchor: Vec2 | null;
   manual: boolean;
@@ -35,6 +35,7 @@ const BEND = 48;
 const GAP = 7;
 const SHARED = 0.35;
 const FOREIGN = 0.8;
+const JUNCTION_Y_WEIGHT = 1.5;
 
 const RIGHT = 0;
 const LEFT = 1;
@@ -409,7 +410,7 @@ export function routeLinks(boxes: Map<string, Box>, links: Link[]): Routing {
     for (let i = 0; i < grid.xs.length; i += 1) {
       for (let j = 0; j < ny; j += 1) {
         if (grid.blocked[i * ny + j]) continue;
-        const d = Math.abs(grid.xs[i]! - want.x) + Math.abs(grid.ys[j]! - want.y) * 1.5;
+        const d = Math.abs(grid.xs[i]! - want.x) + Math.abs(grid.ys[j]! - want.y) * JUNCTION_Y_WEIGHT;
         if (d < bestDistance) {
           bestDistance = d;
           best = i * ny + j;

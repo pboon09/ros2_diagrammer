@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Modal } from "../components/primitives.tsx";
+import { plural } from "../i18n/strings.js";
 import { downloadText } from "../export/download.js";
 import { listVersions, restoreVersion, type SavedVersion } from "../store/documentStore.js";
 
@@ -38,7 +39,7 @@ export function VersionsDialog({ onClose }: { onClose: () => void }) {
                 <strong>{v.name}</strong>
                 <span className="muted">
                   {v.readable
-                    ? `${v.packages} package${v.packages === 1 ? "" : "s"} · ${v.nodes} node${v.nodes === 1 ? "" : "s"}`
+                    ? `${plural(v.packages, "package")} · ${plural(v.nodes, "node")}`
                     : "From an older version of the app; download it to keep it"}
                 </span>
               </span>

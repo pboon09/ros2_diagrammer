@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type Route =
+type Route =
   | { kind: "landing" }
   | { kind: "privacy" }
   | { kind: "design"; slug: string };
@@ -16,7 +16,7 @@ export function slugify(name: string): string {
 
 const BASE = import.meta.env.BASE_URL.replace(/\/+$/, "");
 
-export function parseRoute(pathname: string): Route {
+function parseRoute(pathname: string): Route {
   const withoutBase = BASE && pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname;
   const segment = withoutBase.replace(/^\/+|\/+$/g, "");
   if (segment === "") return { kind: "landing" };
@@ -24,7 +24,7 @@ export function parseRoute(pathname: string): Route {
   return { kind: "design", slug: segment };
 }
 
-export const routePath = (route: Route): string =>
+const routePath = (route: Route): string =>
   route.kind === "landing"
     ? `${BASE}/`
     : route.kind === "privacy"

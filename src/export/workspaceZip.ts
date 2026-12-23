@@ -1,7 +1,7 @@
 import type { DiagramDocument } from "../model/types.js";
 import { planWorkspace } from "../model/workspace.js";
 import { buildZip } from "./zip.js";
-import { downloadUrl } from "./download.js";
+import { downloadBlob } from "./download.js";
 
 export function exportWorkspaceZip(
   doc: DiagramDocument,
@@ -9,5 +9,5 @@ export function exportWorkspaceZip(
 ) {
   const plan = planWorkspace(doc, workspaceName);
   const blob = buildZip(plan.files);
-  downloadUrl(`${workspaceName}.zip`, URL.createObjectURL(blob), true);
+  downloadBlob(`${workspaceName}.zip`, blob);
 }

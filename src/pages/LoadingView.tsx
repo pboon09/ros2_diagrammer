@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { strings } from "../i18n/strings.js";
+import { SceneBackdrop } from "./LandingView.tsx";
 import { SceneCanvas } from "./scenes/SceneCanvas.tsx";
 import type { Scene } from "./scenes/types.ts";
 
@@ -21,11 +22,7 @@ export function LoadingView({
 
   return (
     <div className="landing loading-screen" role="status" aria-live="polite">
-      <div className="scene" aria-hidden>
-        <span className="scene-glow scene-glow-1" />
-        <span className="scene-glow scene-glow-2" />
-      </div>
-      <div className="landing-grid" />
+      <SceneBackdrop />
 
       <div className="canvas-frame rise">
         <div className="canvas-bar">

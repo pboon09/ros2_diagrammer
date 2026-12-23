@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { strings } from "../i18n/strings.js";
+import { plural, strings } from "../i18n/strings.js";
 import type { DiagramDocument } from "../model/types.js";
 import { checkWorkspace, isValidWorkspaceName, planWorkspace } from "../model/workspace.js";
 import { exportWorkspaceZip } from "../export/io.js";
@@ -73,9 +73,9 @@ export function ExportWorkspaceDialog({
                 {trimmed}/src/{p.name}/{" "}
                 <span style={{ color: "var(--text-muted)" }}>
                   {p.kind === "interface"
-                    ? `${p.interfaces} interface${p.interfaces === 1 ? "" : "s"}`
+                    ? plural(p.interfaces, "interface")
                     : [
-                        p.nodes ? `${p.nodes} node${p.nodes === 1 ? "" : "s"}` : "files only",
+                        p.nodes ? plural(p.nodes, "node") : "files only",
                         ...(p.launch ? [`launch/${p.launch}`] : []),
                       ].join(" · ")}
                 </span>

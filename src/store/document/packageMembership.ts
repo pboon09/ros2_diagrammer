@@ -1,7 +1,10 @@
 import type { DiagramDocument, Package, Vec2 } from "../../model/types.js";
 import { makeId } from "../emptyDocument.js";
+import { ACCENT_COLOR } from "./helpers.js";
+import { DEFAULT_PACKAGE_NAME, uniqueName } from "../../model/workspace/names.js";
 
-export const DEFAULT_PACKAGE_NAME = "my_package";
+const NODE_HEADER_HEIGHT = 64;
+const NODE_ROW_HEIGHT = 26;
 
 export function newPackage(partial: Partial<Package>, position: Vec2): Package {
   return {
@@ -18,16 +21,14 @@ export function newPackage(partial: Partial<Package>, position: Vec2): Package {
       showFrame: true,
       position,
       size: { width: 520, height: 340 },
-      color: "#FD5E02",
+      color: ACCENT_COLOR,
     },
     ...partial,
   };
 }
 
 export function uniquePackageName(doc: DiagramDocument, base = DEFAULT_PACKAGE_NAME): string {
-  const taken = new Set(doc.packages.map((p) => p.name));
-  if (!taken.has(base)) return base;
-  for (let n = 2; ; n += 1) if (!taken.has(`${base}_${n}`)) return `${base}_${n}`;
+  return uniqueName(base, new Set(doc.packages.map((p) => p.name)));
 }
 
 function distanceToBox(p: Vec2, box: { x: number; y: number; w: number; h: number }) {
@@ -56,7 +57,7 @@ export function choosePackage(doc: DiagramDocument, selection: string[], positio
           x: node.visual.position.x,
           y: node.visual.position.y,
           w: node.visual.width,
-          h: 64 + rows * 26,
+          h: NODE_HEADER_HEIGHT + rows * NODE_ROW_HEIGHT,
         });
         if (d < bestDistance) {
           bestDistance = d;

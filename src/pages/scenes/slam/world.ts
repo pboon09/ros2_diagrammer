@@ -1,7 +1,5 @@
 import { HEIGHT, WIDTH } from "../types.ts";
 
-export { HEIGHT, WIDTH };
-
 export interface Point {
   x: number;
   y: number;

@@ -2,25 +2,24 @@ import { writeCanonical } from "../model/canonicalWriter.js";
 import { readDocument } from "../model/schema.js";
 import type { DiagramDocument } from "../model/types.js";
 import { db } from "../store/db.js";
-import { downloadText } from "./download.js";
+import { blobToDataUrl, downloadText, fileSafeName } from "./download.js";
 
-const blobToDataUrl = (blob: Blob) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
+const BASE64_GROWTH = 1.37;
 
-export async function inlineAssets(
-  doc: DiagramDocument,
-): Promise<DiagramDocument> {
+function usedAssetIds(doc: DiagramDocument) {
   const used = new Set<string>();
   for (const device of doc.devices)
     if (device.imageAssetId) used.add(device.imageAssetId);
   for (const annotation of doc.annotations) {
     if (annotation.imageAssetId) used.add(annotation.imageAssetId);
   }
+  return used;
+}
+
+export async function inlineAssets(
+  doc: DiagramDocument,
+): Promise<DiagramDocument> {
+  const used = usedAssetIds(doc);
   const assets: DiagramDocument["assets"] = {};
   for (const assetId of used) {
     const stored = await db.assets.get(assetId);
@@ -54,8 +53,7 @@ export async function extractAssets(
 
 export async function exportDocumentJson(doc: DiagramDocument) {
   const inlined = await inlineAssets(doc);
-  const safeName = doc.document.name.replace(/[^\w.-]+/g, "_") || "diagram";
-  downloadText(`${safeName}.rosdiag.json`, writeCanonical(inlined));
+  downloadText(`${fileSafeName(doc.document.name)}.rosdiag.json`, writeCanonical(inlined));
 }
 
 export async function importDocumentJson(text: string) {
@@ -72,11 +70,7 @@ export async function summariseJsonExport(doc: DiagramDocument) {
     doc.devices.length +
     doc.files.length +
     doc.annotations.length;
-  const assetIds = new Set<string>();
-  for (const device of doc.devices)
-    if (device.imageAssetId) assetIds.add(device.imageAssetId);
-  for (const a of doc.annotations)
-    if (a.imageAssetId) assetIds.add(a.imageAssetId);
+  const assetIds = usedAssetIds(doc);
   let imageBytes = 0;
   for (const id of assetIds) {
     const stored = await db.assets.get(id);
@@ -86,6 +80,6 @@ export async function summariseJsonExport(doc: DiagramDocument) {
   return {
     elements,
     images: assetIds.size,
-    bytesWithImages: withoutImages + Math.round(imageBytes * 1.37),
+    bytesWithImages: withoutImages + Math.round(imageBytes * BASE64_GROWTH),
   };
 }

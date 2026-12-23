@@ -12,6 +12,13 @@ const variantClass: Record<Variant, string> = {
   danger: "btn btn-danger",
 };
 
+export const toggleSet = (set: Set<string>, id: string) => {
+  const next = new Set(set);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+};
+
 export function Button({
   variant = "secondary",
   active = false,

@@ -41,8 +41,7 @@ body {
   font-weight: 400;
   letter-spacing: 0;
 }
-.display,
-.brand {
+.display {
   font-family: var(--font-sans);
 }
 .muted {
@@ -145,9 +144,6 @@ body {
   width: var(--ctl-sm);
   padding: 0;
 }
-.btn-block {
-  width: 100%;
-}
 
 .field {
   display: block;
@@ -236,7 +232,6 @@ input[type="range"] {
 .icon-group > button:focus-visible,
 .menu-item:focus-visible,
 .tree-btn:focus-visible,
-.tree-row:focus-visible,
 .activity-btn:focus-visible,
 .status-item:focus-visible,
 .menubar-trigger:focus-visible,
@@ -326,18 +321,6 @@ input[type="range"] {
 
   background: var(--accent);
   color: var(--on-accent);
-}
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: var(--r-xs);
-  font: 500 var(--fs-xs) var(--font-mono);
-  background: var(--surface-3);
-  color: var(--text-muted);
-  white-space: nowrap;
 }
 .count {
   display: inline-flex;

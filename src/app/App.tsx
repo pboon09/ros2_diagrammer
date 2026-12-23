@@ -19,6 +19,7 @@ import {
 
 const BAR_SETTLE_MS = 380;
 const LOAD_TIMEOUT_MS = 8000;
+const DATABASE_PROGRESS = 0.6;
 
 export function App() {
   const [route, navigate] = useRoute();
@@ -58,7 +59,7 @@ export function App() {
       try {
         setStatus(strings.loading.interfaces);
         setDatabase(database ?? (await loadInterfaceDatabase()));
-        setProgress(0.6);
+        setProgress(DATABASE_PROGRESS);
 
         setStatus(strings.loading.workspace);
         await restoreDocument();

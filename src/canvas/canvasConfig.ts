@@ -21,5 +21,5 @@ export const AUTO_COLOR: Record<CommunicationKind, string> = {
   physical: "var(--text-muted)",
 };
 
-export const RAIL_WIDTH = 0;
 export const ZOOMED_OUT = 0.5;
+export const NODE_CARD_FALLBACK_HEIGHT = 120;

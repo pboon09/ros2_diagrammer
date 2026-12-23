@@ -1,5 +1,6 @@
 import { Position } from "@xyflow/react";
-import type { HandleSide, Vec2 } from "../model/types.js";
+import type { Vec2 } from "../model/types.js";
+import type { Side } from "./orthogonal.js";
 
 export interface Rect {
   x: number;
@@ -8,7 +9,7 @@ export interface Rect {
   height: number;
 }
 
-export const SIDE_LETTER: Record<Exclude<HandleSide, "auto">, string> = {
+export const SIDE_LETTER: Record<Side, string> = {
   left: "l",
   right: "r",
   top: "t",
@@ -17,7 +18,7 @@ export const SIDE_LETTER: Record<Exclude<HandleSide, "auto">, string> = {
 
 export const sideFromHandleId = (
   handleId: string | null | undefined,
-): Exclude<HandleSide, "auto"> | undefined => {
+): Side | undefined => {
   const match = /^([lrtb])-(in|out)$/.exec(handleId ?? "");
   if (!match) return undefined;
   return ({ l: "left", r: "right", t: "top", b: "bottom" } as const)[
@@ -25,7 +26,7 @@ export const sideFromHandleId = (
   ];
 };
 
-const SIDE_POSITION: Record<Exclude<HandleSide, "auto">, Position> = {
+const SIDE_POSITION: Record<Side, Position> = {
   left: Position.Left,
   right: Position.Right,
   top: Position.Top,
@@ -36,7 +37,7 @@ export function facingSides(
   a: Rect,
   b: Rect,
   previous?: "h" | "v",
-): [Exclude<HandleSide, "auto">, Exclude<HandleSide, "auto">] {
+): [Side, Side] {
   const gapX = Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width));
   const gapY = Math.max(b.y - (a.y + a.height), a.y - (b.y + b.height));
   const keep = (previous === "h" && gapX > 0) || (previous === "v" && gapY > 0);
@@ -48,7 +49,7 @@ export function facingSides(
 
 export function anchorPoint(
   rect: Rect,
-  side: Exclude<HandleSide, "auto">,
+  side: Side,
   offset: number,
 ): { point: Vec2; position: Position } {
   const t = Math.min(1, Math.max(0, offset));
@@ -66,8 +67,8 @@ export function anchorPoint(
 export function nearestAnchor(
   rect: Rect,
   at: Vec2,
-): { side: Exclude<HandleSide, "auto">; offset: number } {
-  const distances: [Exclude<HandleSide, "auto">, number, number][] = [
+): { side: Side; offset: number } {
+  const distances: [Side, number, number][] = [
     ["left", Math.abs(at.x - rect.x), (at.y - rect.y) / Math.max(1, rect.height)],
     ["right", Math.abs(at.x - (rect.x + rect.width)), (at.y - rect.y) / Math.max(1, rect.height)],
     ["top", Math.abs(at.y - rect.y), (at.x - rect.x) / Math.max(1, rect.width)],

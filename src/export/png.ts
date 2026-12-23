@@ -1,6 +1,6 @@
 import { toPng } from "html-to-image";
 import type { DiagramDocument } from "../model/types.js";
-import { contentBounds } from "./svgExport.js";
+import { contentBounds } from "./svg/bounds.js";
 import { resolvedColor } from "../components/ColorPicker.tsx";
 
 export interface PngOptions {
@@ -23,10 +23,9 @@ export async function exportPng(
   const viewport = document.querySelector<HTMLElement>(".react-flow__viewport");
   if (!viewport) throw new Error("Canvas is not mounted.");
 
-  const bounds = options.selectionOnly
-    ? boundsOfSelection()
-    : viewport.getBoundingClientRect();
-  if (!bounds) throw new Error("Nothing is selected.");
+  if (options.selectionOnly && !document.querySelector(".react-flow__node.selected")) {
+    throw new Error("Nothing is selected.");
+  }
 
   const content = doc
     ? contentBounds(doc, {
@@ -79,23 +78,4 @@ export async function exportPng(
   } finally {
     document.documentElement.classList.remove("is-exporting");
   }
-}
-
-function boundsOfSelection(): DOMRect | null {
-  const selected = document.querySelectorAll<HTMLElement>(
-    ".react-flow__node.selected",
-  );
-  if (selected.length === 0) return null;
-  let left = Infinity;
-  let top = Infinity;
-  let right = -Infinity;
-  let bottom = -Infinity;
-  for (const element of Array.from(selected)) {
-    const rect = element.getBoundingClientRect();
-    left = Math.min(left, rect.left);
-    top = Math.min(top, rect.top);
-    right = Math.max(right, rect.right);
-    bottom = Math.max(bottom, rect.bottom);
-  }
-  return new DOMRect(left, top, right - left, bottom - top);
 }

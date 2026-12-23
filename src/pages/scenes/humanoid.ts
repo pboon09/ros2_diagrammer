@@ -1,6 +1,6 @@
 import { clamp, easeInOut, lerp, phase } from "./draw.ts";
 import { easeOutBack } from "./fx.ts";
-import { backdrop, doneBadge, ground, joint, link, outline, ring, target, tech, tfAxes, type Tech } from "./tech.ts";
+import { backdrop, corners, doneBadge, ground, joint, link, outline, ring, target, tech, tfAxes, type Tech } from "./tech.ts";
 import type { Frame, Scene } from "./types.ts";
 
 const G = 205;
@@ -20,6 +20,16 @@ const THIGH = 30;
 const ARM = 24;
 const HIP_H = 65;
 const TORSO = 40;
+const T_SQUAT = 0.95;
+const T_GRIP = 1.45;
+const T_LIFT = 1.6;
+const T_UP = 2.1;
+const T_LOWER = 3.6;
+const T_PLACE = 3.75;
+const T_SET = 3.95;
+const T_PLACED = 4.05;
+const T_OPEN = 4.2;
+const T_DONE = 4.5;
 
 const sm = (p: number) => {
   const c = clamp(p);
@@ -308,8 +318,8 @@ function create(): Frame {
     const walkW = sm(phase(t, 0.05, 0.2)) * (1 - sm(phase(t, 0.85, 0.95))) + sm(phase(t, 2.35, 2.5)) * (1 - sm(phase(t, 3.65, 3.75)));
     const walkU = (t < 2.2 ? t / STEP : (t - 2.3) / STEP) % 1;
 
-    const sq = easeInOut(phase(t, 0.95, 1.45)) * (1 - easeInOut(phase(t, 1.6, 2.1)));
-    const pl = easeInOut(phase(t, 3.6, 3.95)) * (1 - easeInOut(phase(t, 4.2, 4.5)));
+    const sq = easeInOut(phase(t, T_SQUAT, T_GRIP)) * (1 - easeInOut(phase(t, T_LIFT, T_UP)));
+    const pl = easeInOut(phase(t, T_LOWER, T_SET)) * (1 - easeInOut(phase(t, T_OPEN, T_DONE)));
     const bob = walkW * 1.3 * Math.cos(2 * Math.PI * (walkU - 0.9));
     const hipX = -22 * sq - 2 * pl;
     const hipY = G - HIP_H + 29 * sq + 8 * pl + bob;
@@ -319,8 +329,8 @@ function create(): Frame {
     const shx = hipX + ux * TORSO;
     const shy = hipY + uy * TORSO;
 
-    const legAct = Math.max(bump(t, 0.95, 1.45), bump(t, 1.6, 2.1), bump(t, 3.6, 3.95) * 0.6, bump(t, 4.2, 4.5) * 0.6);
-    const armAct = Math.max(bump(t, 1.0, 1.5), bump(t, 1.6, 2.1), bump(t, 3.6, 4.1), bump(t, 4.15, 4.5));
+    const legAct = Math.max(bump(t, T_SQUAT, T_GRIP), bump(t, T_LIFT, T_UP), bump(t, T_LOWER, T_SET) * 0.6, bump(t, T_OPEN, T_DONE) * 0.6);
+    const armAct = Math.max(bump(t, 1.0, 1.5), bump(t, T_LIFT, T_UP), bump(t, T_LOWER, 4.1), bump(t, 4.15, T_DONE));
     const scan = Math.max(bump(t, 0.4, 1.7), bump(t, 2.3, 3.0));
 
     const f0 = footAt(steps, 0, t);
@@ -328,14 +338,14 @@ function create(): Frame {
     const a0 = { x: dir * (f0.x - X), y: G - 8 - f0.lift };
     const a1 = { x: dir * (f1.x - X), y: G - 8 - f1.lift };
 
-    const e = easeInOut(phase(t, 1.6, 2.1));
-    const eP = easeInOut(phase(t, 3.75, 4.05));
+    const e = easeInOut(phase(t, T_LIFT, T_UP));
+    const eP = easeInOut(phase(t, T_PLACE, T_PLACED));
     let bx: number;
     let by: number;
-    if (t < 1.6) {
+    if (t < T_LIFT) {
       bx = X - BOX_X;
       by = G - BOX / 2;
-    } else if (t < 3.75) {
+    } else if (t < T_PLACE) {
       bx = lerp(X_PICK - BOX_X, 30, e);
       by = lerp(G - BOX / 2, G - 83, e) + bob * e - Math.sin(e * Math.PI) * 3;
     } else {
@@ -343,11 +353,11 @@ function create(): Frame {
       by = lerp(G - 83, TBL_Y - BOX / 2, eP) - Math.sin(eP * Math.PI) * 5;
     }
 
-    const hw = easeInOut(phase(t, 0.95, 1.4)) * (1 - easeInOut(phase(t, 4.2, 4.5)));
-    let gap = lerp(3, 5, phase(t, 0.95, 1.2));
-    if (t > 1.45) gap = lerp(5, 1.3, sm(phase(t, 1.45, 1.6)));
-    if (t > 4.05) gap = lerp(1.3, 5, sm(phase(t, 4.05, 4.2)));
-    if (t > 4.2) gap = lerp(5, 2.5, sm(phase(t, 4.2, 4.5)));
+    const hw = easeInOut(phase(t, T_SQUAT, 1.4)) * (1 - easeInOut(phase(t, T_OPEN, T_DONE)));
+    let gap = lerp(3, 5, phase(t, T_SQUAT, 1.2));
+    if (t > T_GRIP) gap = lerp(5, 1.3, sm(phase(t, T_GRIP, T_LIFT)));
+    if (t > T_PLACED) gap = lerp(1.3, 5, sm(phase(t, T_PLACED, T_OPEN)));
+    if (t > T_OPEN) gap = lerp(5, 2.5, sm(phase(t, T_OPEN, T_DONE)));
 
     const swing = 0.3 * (a0.x - a1.x) * walkW;
     const hangN = { x: shx - swing + 2, y: shy + 46 };
@@ -356,8 +366,8 @@ function create(): Frame {
     const handF = { x: lerp(hangF.x, bx - 1, hw), y: lerp(hangF.y, by - 6, hw) };
 
     const tX = TARGET_X;
-    const tReached = sm(phase(t, 4.2, 4.4));
-    const tgtA = 1 - sm(phase(t, 4.05, 4.2));
+    const tReached = sm(phase(t, T_OPEN, 4.4));
+    const tgtA = 1 - sm(phase(t, T_PLACED, T_OPEN));
     if (tgtA > 0) {
       ctx.save();
       ctx.globalAlpha = tgtA;
@@ -395,8 +405,8 @@ function create(): Frame {
     ctx.scale(s, 1);
 
     const vis = bump(t, 0.4, 1.7);
-    if (vis > 0 && t < 1.6) {
-      const hdx = hipX + ux * 50 + ux * 0;
+    if (vis > 0 && t < T_LIFT) {
+      const hdx = hipX + ux * 50;
       const hdy = hipY + uy * 52 - 14;
       ctx.save();
       ctx.globalAlpha = vis;
@@ -407,49 +417,21 @@ function create(): Frame {
       ctx.lineTo(bx - BOX / 2, by + BOX / 2);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = k.accent;
-      ctx.lineWidth = 1.4;
-      const l = 6;
-      const x0 = bx - BOX / 2 - 3;
-      const x1 = bx + BOX / 2 + 3;
-      const y0 = by - BOX / 2 - 3;
-      const y1 = by + BOX / 2 + 3;
-      ctx.beginPath();
-      ctx.moveTo(x0 + l, y0);
-      ctx.lineTo(x0, y0);
-      ctx.lineTo(x0, y0 + l);
-      ctx.moveTo(x1 - l, y0);
-      ctx.lineTo(x1, y0);
-      ctx.lineTo(x1, y0 + l);
-      ctx.moveTo(x0 + l, y1);
-      ctx.lineTo(x0, y1);
-      ctx.lineTo(x0, y1 - l);
-      ctx.moveTo(x1 - l, y1);
-      ctx.lineTo(x1, y1);
-      ctx.lineTo(x1, y1 - l);
-      ctx.stroke();
+      corners(ctx, k, bx - BOX / 2 - 3, by - BOX / 2 - 3, BOX + 6, BOX + 6, 6, k.accent, 1.4);
       ctx.restore();
     }
 
-    const kneePole = [1, 0] as const;
-    const leg1 = solve(hipX, hipY, a1.x, a1.y, THIGH, kneePole[0], kneePole[1]);
-    const leg0 = solve(hipX, hipY, a0.x, a0.y, THIGH, kneePole[0], kneePole[1]);
+    const leg1 = solve(hipX, hipY, a1.x, a1.y, THIGH, 1, 0);
+    const leg0 = solve(hipX, hipY, a0.x, a0.y, THIGH, 1, 0);
 
-    const farShade = (fn: () => void) => {
-      ctx.save();
-      ctx.globalAlpha = 1;
-      fn();
-      ctx.restore();
-    };
-
-    farShade(() => {
-      drawFoot(ctx, k, a1.x, a1.y, f1.pitch);
-      link(ctx, k, hipX, hipY, leg1.jx, leg1.jy, 5, k.panel2);
-      link(ctx, k, leg1.jx, leg1.jy, a1.x, a1.y, 4, k.panel2);
-      joint(ctx, k, leg1.jx, leg1.jy, 4.2, legAct);
-      joint(ctx, k, a1.x, a1.y, 3, 0);
-      drawArm(ctx, k, shx, shy, handF.x, handF.y, gap, armAct, false);
-    });
+    ctx.save();
+    drawFoot(ctx, k, a1.x, a1.y, f1.pitch);
+    link(ctx, k, hipX, hipY, leg1.jx, leg1.jy, 5, k.panel2);
+    link(ctx, k, leg1.jx, leg1.jy, a1.x, a1.y, 4, k.panel2);
+    joint(ctx, k, leg1.jx, leg1.jy, 4.2, legAct);
+    joint(ctx, k, a1.x, a1.y, 3, 0);
+    drawArm(ctx, k, shx, shy, handF.x, handF.y, gap, armAct, false);
+    ctx.restore();
 
     ctx.save();
     ctx.translate(hipX, hipY);
@@ -457,7 +439,7 @@ function create(): Frame {
     drawTorso(ctx, k, scan);
     ctx.save();
     ctx.translate(0, -46);
-    ctx.rotate(-lean * 0.5 + lean * 0.05);
+    ctx.rotate(-lean * 0.45);
     drawHead(ctx, k, scan);
     ctx.restore();
     ctx.restore();
@@ -477,7 +459,7 @@ function create(): Frame {
     ctx.restore();
 
     ring(ctx, BOX_X, G - BOX / 2, (t - 1.5) / 0.45, 26, k.accent);
-    ring(ctx, tX, TBL_Y, (t - 4.05) / 0.5, 34, k.accent);
+    ring(ctx, tX, TBL_Y, (t - T_PLACED) / 0.5, 34, k.accent);
     ring(ctx, tX, TBL_Y - BOX / 2, (t - 4.3) / 0.55, 42, k.accent);
     doneBadge(ctx, k, tX, TBL_Y - BOX - 20, easeOutBack(phase(t, 4.25, 4.55)));
   };

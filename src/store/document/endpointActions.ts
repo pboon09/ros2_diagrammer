@@ -55,8 +55,7 @@ export const endpointActions = (
       const target = run[Math.max(0, Math.min(run.length - 1, targetIndexInRun))];
       if (!target || target.i === from) return s;
       endpoints.splice(from, 1);
-      const insertAt = target.i > from ? target.i : target.i;
-      endpoints.splice(insertAt, 0, moving);
+      endpoints.splice(target.i, 0, moving);
       return { doc: touch({ ...s.doc, endpoints }) };
     }),
 

@@ -2,7 +2,8 @@ import type { DiagramDocument } from "../model/types.js";
 import { isDefaultQos, qosDescription } from "../model/qos.js";
 import { finalEndpointName, resolveEndpointName } from "../model/resolve.js";
 import { computeDerivedEdges } from "../model/autoConnect.js";
-import { downloadText } from "./download.js";
+import { downloadText, fileSafeName } from "./download.js";
+import { ROLE_ORDER } from "../canvas/roles.js";
 
 const ROLE_LABEL: Record<string, string> = {
   publisher: "Publishes",
@@ -12,15 +13,6 @@ const ROLE_LABEL: Record<string, string> = {
   actionServer: "Action server",
   actionClient: "Action client",
 };
-
-const ROLE_ORDER = [
-  "publisher",
-  "subscriber",
-  "serviceServer",
-  "serviceClient",
-  "actionServer",
-  "actionClient",
-];
 
 const code = (text: string) => `\`${text.replace(/`/g, "'")}\``;
 
@@ -173,6 +165,5 @@ export function documentToMarkdown(doc: DiagramDocument): string {
 }
 
 export function exportDocumentMarkdown(doc: DiagramDocument) {
-  const safeName = doc.document.name.replace(/[^\w.-]+/g, "_") || "diagram";
-  downloadText(`${safeName}.md`, documentToMarkdown(doc), "text/markdown");
+  downloadText(`${fileSafeName(doc.document.name)}.md`, documentToMarkdown(doc), "text/markdown");
 }

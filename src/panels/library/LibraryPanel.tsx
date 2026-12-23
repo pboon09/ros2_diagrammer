@@ -3,6 +3,7 @@ import { useReactFlow, type Node } from "@xyflow/react";
 import type { Vec2 } from "../../model/types.js";
 import { ChevronDown, ChevronRight, Layers, Search } from "../../components/icons.tsx";
 import { cssColor } from "../../components/ColorPicker.tsx";
+import { toggleSet } from "../../components/primitives.tsx";
 import { useLibraryStore } from "../../editor/libraryStore.js";
 import { FRAME_HEADER, FRAME_PADDING } from "../../canvas/PackageFrame.tsx";
 import { useUiStore } from "../../store/uiStore.js";
@@ -17,6 +18,10 @@ import {
 
 const FOOTPRINT = { w: 320, h: 200 };
 const PAD = 32;
+const STEP = 40;
+const MAX_RINGS = 30;
+const FALLBACK_SIZE = { w: 200, h: 120 };
+const CENTRE_OFFSET = { x: 150, y: 90 };
 
 interface Bounds {
   left: number;
@@ -31,8 +36,8 @@ function freeSpot(nodes: Node[], start: Vec2, bounds?: Bounds): Vec2 | null {
     .map((n) => ({
       x: n.position.x,
       y: n.position.y,
-      w: n.measured?.width ?? n.width ?? 200,
-      h: n.measured?.height ?? n.height ?? 120,
+      w: n.measured?.width ?? n.width ?? FALLBACK_SIZE.w,
+      h: n.measured?.height ?? n.height ?? FALLBACK_SIZE.h,
     }));
   const free = (p: Vec2) =>
     boxes.every(
@@ -42,12 +47,11 @@ function freeSpot(nodes: Node[], start: Vec2, bounds?: Bounds): Vec2 | null {
         p.y + FOOTPRINT.h + PAD <= b.y ||
         b.y + b.h + PAD <= p.y,
     );
-  const step = 40;
-  for (let ring = 0; ring <= 30; ring += 1) {
+  for (let ring = 0; ring <= MAX_RINGS; ring += 1) {
     for (let dx = -ring; dx <= ring; dx += 1) {
       for (let dy = -ring; dy <= ring; dy += 1) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-        const p = { x: start.x + dx * step, y: start.y + dy * step };
+        const p = { x: start.x + dx * STEP, y: start.y + dy * STEP };
         if (
           bounds &&
           (p.x < bounds.left ||
@@ -83,13 +87,7 @@ export function LibraryPanel() {
     [needle],
   );
 
-  const toggle = (id: string) =>
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const toggle = (id: string) => setCollapsed((prev) => toggleSet(prev, id));
 
   const place = (entry: LibraryEntry) => {
     const host = document.querySelector(".canvas-host")?.getBoundingClientRect();
@@ -98,7 +96,7 @@ export function LibraryPanel() {
       y: host ? host.top + host.height / 2 : window.innerHeight / 2,
     });
     const nodes = getNodes();
-    const start = { x: centre.x - 150, y: centre.y - 90 };
+    const start = { x: centre.x - CENTRE_OFFSET.x, y: centre.y - CENTRE_OFFSET.y };
     const packageId = entry.joinsPackage ? selectedPackageId() : null;
     const frame = packageId ? nodes.find((n) => n.id === packageId && n.type === "packageFrame") : undefined;
     if (frame) {

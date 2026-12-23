@@ -8,9 +8,10 @@ import {
   type FolderScan,
   type ImportSummary,
 } from "../model/interfaceRegistry.js";
+import type { InterfaceKind } from "../model/endpointKind.js";
 import { nameError } from "../validate/validate.js";
 
-const TEMPLATES: Record<"msg" | "srv" | "action", string> = {
+const TEMPLATES: Record<InterfaceKind, string> = {
   msg: `# What this message carries.
 float64 value       # the reading itself
 `,
@@ -42,12 +43,12 @@ export function ImportInterfacesDialog({
   const [dragging, setDragging] = useState(false);
 
   const [pkg, setPkg] = useState("my_msgs");
-  const [kind, setKind] = useState<"msg" | "srv" | "action">("msg");
+  const [kind, setKind] = useState<InterfaceKind>("msg");
   const [name, setName] = useState("MyType");
   const [body, setBody] = useState<string>(TEMPLATES.msg);
   const [bodyEdited, setBodyEdited] = useState(false);
 
-  const chooseKind = (next: "msg" | "srv" | "action") => {
+  const chooseKind = (next: InterfaceKind) => {
     if (next === kind) return;
     if (bodyEdited && body.trim() !== TEMPLATES[kind].trim()) {
       if (!window.confirm(strings.importDialog.replaceTemplate)) return;

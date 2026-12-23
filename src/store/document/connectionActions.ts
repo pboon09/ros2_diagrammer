@@ -1,5 +1,5 @@
 import { makeId } from "../emptyDocument.js";
-import { touch } from "./helpers.js";
+import { ACCENT_COLOR, touch } from "./helpers.js";
 import type { DocumentActions, SetState } from "./types.js";
 
 export const connectionActions = (
@@ -50,7 +50,7 @@ export const connectionActions = (
             targetElementId: targetId,
             communication: "physical",
             label,
-            visual: { dashed: true, color: "#FD5E02", arrowEnd: true },
+            visual: { dashed: true, color: ACCENT_COLOR, arrowEnd: true },
           },
         ],
       }),

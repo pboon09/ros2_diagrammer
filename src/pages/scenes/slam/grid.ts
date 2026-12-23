@@ -1,4 +1,5 @@
-import { HEIGHT, WIDTH, type Point } from "./world.ts";
+import { HEIGHT, WIDTH } from "../types.ts";
+import type { Point } from "./world.ts";
 
 export const CELL = 5;
 export const COLS = Math.ceil(WIDTH / CELL);

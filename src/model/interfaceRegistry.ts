@@ -1,9 +1,10 @@
 import Fuse from "fuse.js";
 import { db, type StoredLocalInterface } from "../store/db.js";
+import { KIND_OF_ROLE, type InterfaceKind } from "./endpointKind.js";
 
 export interface InterfaceEntry {
   package: string;
-  kind: "msg" | "srv" | "action";
+  kind: InterfaceKind;
   name: string;
   definition: string;
   local: boolean;
@@ -20,7 +21,7 @@ export interface InterfaceDatabase {
   fuse: Fuse<InterfaceEntry>;
 }
 
-export const entryKey = (e: Pick<InterfaceEntry, "package" | "kind" | "name">) =>
+export const entryKey = (e: { package: string; kind: string; name: string }) =>
   `${e.package}/${e.kind}/${e.name}`;
 
 let cache: InterfaceDatabase | null = null;
@@ -110,7 +111,7 @@ export async function importLocalDatabase(json: string): Promise<ImportSummary> 
 
   for (const raw of parsed.entries) {
     if (raw.kind !== "msg" && raw.kind !== "srv" && raw.kind !== "action") continue;
-    const key = `${raw.package}/${raw.kind}/${raw.name}`;
+    const key = entryKey(raw);
     const bundled = current.bundledByKey.get(key);
     packages.add(raw.package);
     byKind[raw.kind] += 1;
@@ -144,17 +145,17 @@ export async function importLocalDatabase(json: string): Promise<ImportSummary> 
 export interface FolderScan {
   packages: {
     name: string;
-    entries: { package: string; kind: "msg" | "srv" | "action"; name: string; definition: string }[];
+    entries: { package: string; kind: InterfaceKind; name: string; definition: string }[];
   }[];
 }
 
-const KIND_OF: Record<string, "msg" | "srv" | "action"> = {
+const KIND_OF: Record<string, InterfaceKind> = {
   msg: "msg",
   srv: "srv",
   action: "action",
 };
 
-function classify(path: string): { kind: "msg" | "srv" | "action"; name: string } | null {
+function classify(path: string): { kind: InterfaceKind; name: string } | null {
   const parts = path.split("/");
   const file = parts.pop() ?? "";
   const folder = parts.pop() ?? "";
@@ -227,31 +228,20 @@ export async function removeLocalPackage(pkg: string): Promise<number> {
 
 export async function addLocalInterface(entry: {
   package: string;
-  kind: "msg" | "srv" | "action";
+  kind: InterfaceKind;
   name: string;
   definition: string;
 }): Promise<string> {
-  const key = `${entry.package}/${entry.kind}/${entry.name}`;
+  const key = entryKey(entry);
   await db.localInterfaces.put({ ...entry, key, sourceLabel: "hand-written" });
   await loadInterfaceDatabase(true);
   return key;
 }
 
-export const KIND_FOR_ROLE = {
-  publisher: "msg",
-  subscriber: "msg",
-  serviceServer: "srv",
-  serviceClient: "srv",
-  actionServer: "action",
-  actionClient: "action",
-} as const;
-
-export const typeString = (e: InterfaceEntry) => `${e.package}/${e.kind}/${e.name}`;
-
 export function searchInterfaces(
   database: InterfaceDatabase,
   query: string,
-  kind: "msg" | "srv" | "action",
+  kind: InterfaceKind,
   enabledPackages: string[],
   limit = 60,
 ): InterfaceEntry[] {

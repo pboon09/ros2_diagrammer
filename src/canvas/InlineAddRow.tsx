@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { KIND_FOR_ROLE, searchInterfaces, typeString, type InterfaceEntry } from "../model/interfaceRegistry.js";
+import { searchInterfaces, entryKey, type InterfaceEntry } from "../model/interfaceRegistry.js";
+import { KIND_OF_ROLE } from "../model/endpointKind.js";
 import type { EndpointRole } from "../model/types.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import { useInterfaceDb } from "../store/interfaceDb.js";
@@ -35,12 +36,12 @@ export function InlineAddRow({ nodeId, role }: { nodeId: string; role: EndpointR
   const rowRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const typeRef = useRef<HTMLInputElement>(null);
-  const kind = KIND_FOR_ROLE[role];
+  const kind = KIND_OF_ROLE[role];
 
   const results = useMemo<InterfaceEntry[]>(() => {
     if (!database) return [];
     if (query.trim()) return searchInterfaces(database, query, kind, enabledPackages, LIMIT);
-    const byKey = new Map(database.entries.map((e) => [typeString(e), e]));
+    const byKey = new Map(database.entries.map((e) => [entryKey(e), e]));
     const keys = [...recent, ...COMMON[kind]];
     const seen = new Set<string>();
     const list: InterfaceEntry[] = [];
@@ -84,7 +85,7 @@ export function InlineAddRow({ nodeId, role }: { nodeId: string; role: EndpointR
   const close = () => useUiStore.getState().setAddingEndpoint(null);
 
   const commit = (fullType: string | null) => {
-    const type = fullType ?? picked ?? (results[active] ? typeString(results[active]!) : null);
+    const type = fullType ?? picked ?? (results[active] ? entryKey(results[active]!) : null);
     if (!nameOk || !type) return false;
     useDocumentStore.getState().addEndpoint(nodeId, role, { name: trimmed, interface: type });
     useUiStore.getState().pushRecentInterface(type);
@@ -103,7 +104,7 @@ export function InlineAddRow({ nodeId, role }: { nodeId: string; role: EndpointR
   });
 
   const pick = (entry: InterfaceEntry) => {
-    const type = typeString(entry);
+    const type = entryKey(entry);
     setPicked(type);
     setQuery(entry.name);
     if (!commit(type)) nameRef.current?.focus();
@@ -165,7 +166,7 @@ export function InlineAddRow({ nodeId, role }: { nodeId: string; role: EndpointR
         <div className="add-row-menu" onPointerDown={(event) => event.preventDefault()}>
           {results.map((entry, index) => (
             <button
-              key={typeString(entry)}
+              key={entryKey(entry)}
               type="button"
               className={`add-row-option${index === active ? " is-active" : ""}`}
               onMouseEnter={() => setActive(index)}

@@ -1,22 +1,22 @@
 import { useCallback, useRef, useState, type MutableRefObject } from "react";
 import type { Edge, Node, NodeChange } from "@xyflow/react";
+import type { Vec2 } from "../model/types.js";
 import { useUiStore } from "../store/uiStore.js";
 
 const SNAP_PX = 8;
 
-type Vec = { x: number; y: number };
 type Box = { x: number; y: number; w: number; h: number };
-export type Guide = { axis: "x" | "y"; at: number; from: number; to: number };
+type Guide = { axis: "x" | "y"; at: number; from: number; to: number };
 
 interface DragSnap {
   id: string;
-  start: Vec;
+  start: Vec2;
   size: { w: number; h: number };
-  lines: { moving: Vec; fixed: Vec }[];
+  lines: { moving: Vec2; fixed: Vec2 }[];
   others: Box[];
 }
 
-function pathEnds(edgeId: string): [Vec, Vec] | null {
+function pathEnds(edgeId: string): [Vec2, Vec2] | null {
   const path = document
     .querySelector(`.react-flow__edge[data-id="${CSS.escape(edgeId)}"] .react-flow__edge-path`)
     ?.getAttribute("d");

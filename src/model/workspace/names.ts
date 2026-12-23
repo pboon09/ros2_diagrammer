@@ -1,6 +1,8 @@
 import type { RosNode } from "../types.js";
 import { parameterDefaultLiteral } from "../parameters.js";
 
+export const DEFAULT_PACKAGE_NAME = "my_package";
+
 export const WS_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 export const isValidWorkspaceName = (name: string) => WS_NAME.test(name);
 
@@ -36,6 +38,14 @@ export const pyStr = (s: string) => `'${s.replace(/\\/g, "\\\\").replace(/'/g, "
 export const PRE_LIFECYCLE_RCLPY = /^(ardent|bouncy|crystal|dashing|eloquent|foxy|galactic)$/i;
 export const nodeKind = (node: RosNode) => node.kind ?? "regular";
 export const safeDepth = (depth: number) => (Number.isFinite(depth) && depth >= 1 ? Math.round(depth) : 10);
+export const DEFAULT_DISTRO = "jazzy";
+export const executableStem = (node: RosNode) => node.executable.trim().replace(/\.py$/i, "") || node.nodeName;
+
+export function uniqueName(base: string, taken: ReadonlySet<string>): string {
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base}_${n}`;
+  return name;
+}
 
 export const description = (text: string, prefix: string) =>
   text.trim() ? text.trim().split("\n").map((l) => `${prefix} ${l}`.trimEnd()) : [];

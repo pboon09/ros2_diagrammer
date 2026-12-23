@@ -1,5 +1,5 @@
 import type { DiagramDocument } from "../types.js";
-import { nodeKind } from "./names.js";
+import { DEFAULT_DISTRO, nodeKind } from "./names.js";
 import type { WorkspacePlan } from "./types.js";
 
 function cell(text: string) {
@@ -24,7 +24,7 @@ const deviceLabel = (category: string) =>
   category.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()).replace(/^Imu$/, "IMU").replace(/^Gps$/, "GPS").replace(/^Mcu$/, "MCU");
 
 export function workspaceReadme(ws: string, doc: DiagramDocument, packages: WorkspacePlan["packages"]) {
-  const distro = doc.document.rosDistro || "jazzy";
+  const distro = doc.document.rosDistro || DEFAULT_DISTRO;
   const lifecycle = doc.nodes.filter((n) => nodeKind(n) === "lifecycle").map((n) => n.nodeName);
   const components = doc.nodes
     .filter((n) => nodeKind(n) === "component" && n.language === "cpp")

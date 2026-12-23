@@ -3,7 +3,7 @@ import type { DiagramDocument, EdgeVisual, EndpointRole, Vec2 } from "../model/t
 import { transaction, useDocumentStore } from "../store/documentStore.js";
 import { useUiStore, type Tool } from "../store/uiStore.js";
 import type { MenuItem } from "./ContextMenu.tsx";
-import { selectableIds, useCommands, mod, modShift } from "./commands.js";
+import { selectableIds, mod, modShift, newPackageName, type Commands } from "./commands.js";
 import {
   AlignBottomEdges,
   AlignHCenters,
@@ -41,7 +41,6 @@ import {
   Unlock,
 } from "../components/icons.tsx";
 import { placeAt } from "./placement.js";
-import { nextName } from "./clipboard.js";
 import { openLibrary } from "./libraryStore.js";
 
 const EDGE_COLORS: { label: string; value: string }[] = [
@@ -70,7 +69,7 @@ export function buildMenu(
   at: Vec2,
   selection: string[],
   doc: DiagramDocument,
-  c: ReturnType<typeof useCommands>,
+  c: Commands,
   onAddEndpoint: (nodeId: string, role: EndpointRole) => void,
 ): MenuItem[] {
   const ui = useUiStore.getState();
@@ -93,10 +92,7 @@ export function buildMenu(
         onSelect: () =>
           transaction(() => {
             const s = useDocumentStore.getState();
-            const id = s.addPackage(
-              { name: nextName("new_package", new Set(s.doc.packages.map((p) => p.name))) },
-              at,
-            );
+            const id = s.addPackage({ name: newPackageName(s.doc) }, at);
             s.setSelection([id]);
           }),
       },

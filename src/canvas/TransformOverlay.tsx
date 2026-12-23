@@ -3,6 +3,7 @@ import { NodeResizer, type OnResize, type OnResizeEnd } from "@xyflow/react";
 import { Lock, Rotate as RotateCw } from "../components/icons.tsx";
 import { useUiStore } from "../store/uiStore.js";
 import { strings } from "../i18n/strings.js";
+import { trackPointer } from "./usePaneInteractions.js";
 
 export function TransformOverlay({
   selected,
@@ -84,13 +85,10 @@ export function TransformOverlay({
         onPreview?.({ rotation: latest });
       };
       const up = () => {
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", up);
         onPreview?.(null);
         onRotate(latest);
       };
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", up);
+      trackPointer(move, up);
     },
     [onRotate, onPreview, rotation],
   );

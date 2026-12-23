@@ -12,6 +12,7 @@ import {
   pasteClipboard,
 } from "./clipboard.js";
 import { useUiStore, type Tool } from "../store/uiStore.js";
+import type { DiagramDocument } from "../model/types.js";
 
 export function selectableIds(): string[] {
   const { doc } = useDocumentStore.getState();
@@ -24,6 +25,9 @@ export function selectableIds(): string[] {
     ...doc.annotations.map((a) => a.id),
   ].filter((id) => !ui.hiddenIds.has(id) && !ui.isLocked(id));
 }
+
+export const newPackageName = (doc: DiagramDocument) =>
+  nextName("new_package", new Set(doc.packages.map((p) => p.name)));
 
 export function useCommands() {
   const { zoomIn, zoomOut, zoomTo, fitView, screenToFlowPosition } = useReactFlow();
@@ -94,18 +98,14 @@ export function useCommands() {
         let pkgId = "";
         transaction(() => {
           const s = useDocumentStore.getState();
-          pkgId = s.addPackage({
-            name: nextName("new_package", new Set(s.doc.packages.map((p) => p.name))),
-          });
+          pkgId = s.addPackage({ name: newPackageName(s.doc) });
           for (const id of nodes) s.updateNode(id, { packageId: pkgId });
         });
         setTimeout(() => useUiStore.getState().requestRename(pkgId), 50);
       },
       addPackage: () => {
         const s = useDocumentStore.getState();
-        const id = s.addPackage({
-          name: nextName("new_package", new Set(s.doc.packages.map((p) => p.name))),
-        });
+        const id = s.addPackage({ name: newPackageName(s.doc) });
         s.setSelection([id]);
       },
 
@@ -130,6 +130,6 @@ export function useCommands() {
 
 export type Commands = ReturnType<typeof useCommands>;
 
-export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 export const mod = (key: string) => (isMac ? `⌘${key}` : `Ctrl+${key}`);
 export const modShift = (key: string) => (isMac ? `⇧⌘${key}` : `Ctrl+Shift+${key}`);

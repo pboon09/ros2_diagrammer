@@ -93,16 +93,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.prop-stack {
-  display: block;
-  margin-bottom: 10px;
-}
-.prop-stack > .prop-label {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-}
 .prop-hint {
   color: var(--text-subtle);
   font-size: var(--fs-xs);
@@ -124,11 +114,6 @@
   line-height: 1.5;
 }
 
-.insp-section + .insp-section {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
 .insp-field {
   display: block;
   margin-bottom: 10px;
@@ -152,28 +137,12 @@
 .insp-row > .icon-group {
   flex: 0 0 auto;
 }
-.insp-inline {
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.insp-inline > label {
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-}
 .insp-value {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
-}
-.insp-actions {
-  display: flex;
-  gap: 6px;
-  margin-top: 10px;
 }
 .rule-name {
   display: block;
@@ -271,14 +240,6 @@
 .kv-head {
   font-size: var(--fs-xs);
   color: var(--text-subtle);
-}
-.advanced > summary {
-  cursor: pointer;
-  list-style: none;
-  padding: 6px 0;
-}
-.advanced > summary::-webkit-details-marker {
-  display: none;
 }
 
 .unused-packages {

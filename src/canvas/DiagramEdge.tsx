@@ -13,8 +13,9 @@ import { cssColor } from "../components/ColorPicker.tsx";
 import { strings } from "../i18n/strings.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import type { EdgeVisual, HandleSide, Vec2 } from "../model/types.js";
+import { trackPointer } from "./usePaneInteractions.js";
 
-export interface DiagramEdgeData extends Record<string, unknown> {
+interface DiagramEdgeData extends Record<string, unknown> {
   visual: EdgeVisual;
   label: string | null;
   overrideKey: string;
@@ -90,14 +91,11 @@ function DiagramEdgeImpl(props: EdgeProps) {
     };
     const move = (e: PointerEvent) => setDragged(resolve(e));
     const up = (e: PointerEvent) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
       const next = resolve(e);
       setDragged(null);
       commit(next.some((value) => Math.abs(value) > 1) ? next : undefined);
     };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    trackPointer(move, up);
   };
 
   return (
@@ -233,8 +231,6 @@ function AnchorGrip({
     };
     const move = (e: PointerEvent) => onPreview({ end, ...resolve(e) });
     const up = (e: PointerEvent) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
       onPreview(null);
       const final = resolve(e);
       const live = useDocumentStore
@@ -250,8 +246,7 @@ function AnchorGrip({
         },
       });
     };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    trackPointer(move, up);
   };
 
   return (

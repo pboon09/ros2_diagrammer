@@ -6,6 +6,16 @@ import { useUiStore, type MenuTarget } from "../store/uiStore.js";
 
 const DRAG_THRESHOLD_PX = 4;
 
+export function trackPointer(move: (e: PointerEvent) => void, up: (e: PointerEvent) => void) {
+  const end = (e: PointerEvent) => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    up(e);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", end);
+}
+
 export function usePaneInteractions() {
   const { screenToFlowPosition, getViewport, setViewport } = useReactFlow();
   const lastMenuAt = useRef(-Infinity);
@@ -46,8 +56,6 @@ export function usePaneInteractions() {
         void setViewport({ x: view.x + dx, y: view.y + dy, zoom: view.zoom });
       };
       const up = (e: PointerEvent) => {
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", up);
         if (moved) return;
         lastMenuAt.current = performance.now();
         pane.dispatchEvent(
@@ -60,8 +68,7 @@ export function usePaneInteractions() {
           }),
         );
       };
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", up);
+      trackPointer(move, up);
     },
     [getViewport, setViewport],
   );
@@ -108,8 +115,6 @@ export function usePaneInteractions() {
         });
       };
       const up = () => {
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", up);
         setDraft(null);
         const topLeft = screenToFlowPosition({
           x: Math.min(origin.x, last.x),
@@ -125,8 +130,7 @@ export function usePaneInteractions() {
         });
         if (!useUiStore.getState().stickyTool) useUiStore.getState().disarm();
       };
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", up);
+      trackPointer(move, up);
     },
     [screenToFlowPosition, startRightPan],
   );

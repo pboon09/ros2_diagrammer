@@ -6,10 +6,11 @@ import {
   parameterKindLabel,
 } from "../parameters.js";
 import { qosDepthError } from "../qos.js";
-import { effectiveNamespace } from "../resolve.js";
+import { resolveNodeName } from "../resolve.js";
 import type { WorkspaceIssue } from "./types.js";
-import { PRE_LIFECYCLE_RCLPY, nodeKind, paramDefault, safeDepth, toPackageName } from "./names.js";
-import { PLACEHOLDER, defaultKind, parseInterface } from "./interfaceRef.js";
+import { KIND_OF_ROLE } from "../endpointKind.js";
+import { DEFAULT_PACKAGE_NAME, PRE_LIFECYCLE_RCLPY, executableStem, nodeKind, paramDefault, safeDepth, toPackageName } from "./names.js";
+import { PLACEHOLDER, parseInterface } from "./interfaceRef.js";
 import type { InterfaceRef } from "./interfaceRef.js";
 import { CATKIN_EMAIL } from "./packageXml.js";
 
@@ -37,7 +38,7 @@ export function checkWorkspace(doc: DiagramDocument, workspaceName = "ros2_ws"):
     issues.push({
       severity: "warning",
       where: loose.map((n) => n.nodeName || "(unnamed)").join(", "),
-      message: `Not in any package, so they go into "${toPackageName(`${workspaceName}_pkg`, "my_package")}". To name it yourself, select a node and pick or create a Package in the Inspector.`,
+      message: `Not in any package, so they go into "${toPackageName(`${workspaceName}_pkg`, DEFAULT_PACKAGE_NAME)}". To name it yourself, select a node and pick or create a Package in the Inspector.`,
     });
   }
 
@@ -54,7 +55,7 @@ export function checkWorkspace(doc: DiagramDocument, workspaceName = "ros2_ws"):
         continue;
       }
     }
-    const fixed = toPackageName(pkg.name, "my_package");
+    const fixed = toPackageName(pkg.name, DEFAULT_PACKAGE_NAME);
     if (fixed !== pkg.name) {
       issues.push({
         severity: "warning",
@@ -86,7 +87,7 @@ export function checkWorkspace(doc: DiagramDocument, workspaceName = "ros2_ws"):
   for (const node of doc.nodes) {
     const pkg = node.packageId ? pkgById.get(node.packageId) ?? null : null;
     const label = node.nodeName || "(unnamed node)";
-    const exe = node.executable.trim().replace(/\.py$/i, "") || node.nodeName;
+    const exe = executableStem(node);
 
     if (/^new_node(_\d+)?(\.py)?$/.test(node.executable.trim())) {
       issues.push({ severity: "warning", where: label, message: `Executable is still the default "${node.executable}".` });
@@ -96,7 +97,7 @@ export function checkWorkspace(doc: DiagramDocument, workspaceName = "ros2_ws"):
     exes.set(exe, [...(exes.get(exe) ?? []), label]);
     exesByPkg.set(pkgKey, exes);
 
-    const full = `${effectiveNamespace(node, pkg)}/${node.nodeName}`;
+    const full = resolveNodeName(node, pkg);
     fullNames.set(full, [...(fullNames.get(full) ?? []), label]);
 
     const paramNames = new Set<string>();
@@ -153,7 +154,7 @@ export function checkWorkspace(doc: DiagramDocument, workspaceName = "ros2_ws"):
 
     for (const endpoint of doc.endpoints.filter((e) => e.nodeId === node.id)) {
       const where = `${label} › ${endpoint.name || ROLE_WORD[endpoint.role]}`;
-      const want = defaultKind(endpoint.role);
+      const want = KIND_OF_ROLE[endpoint.role];
       if (!endpoint.name.trim()) {
         issues.push({ severity: "error", where, message: `The ${ROLE_WORD[endpoint.role]} has no name.` });
       }

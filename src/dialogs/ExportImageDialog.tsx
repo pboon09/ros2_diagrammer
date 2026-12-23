@@ -8,6 +8,17 @@ import { useDocumentStore } from "../store/documentStore.js";
 import { readExportSettings, writeExportSettings } from "./exportSettings.js";
 import type { ExportSettings } from "./exportSettings.js";
 
+const svgOptions = (settings: ExportSettings, selection: string[]) => ({
+  scale: settings.scale,
+  padding: settings.padding,
+  transparent: settings.transparent,
+  backgroundColor: settings.backgroundColor,
+  includeGrid: settings.includeGrid,
+  selectionOnly: settings.selectionOnly,
+  selection,
+  textAsPaths: settings.textAsPaths,
+});
+
 export function ExportImageDialog({
   documentName,
   hasSelection,
@@ -48,16 +59,7 @@ export function ExportImageDialog({
       return;
     }
     let cancelled = false;
-    void exportSvg(doc, {
-      scale: settings.scale,
-      padding: settings.padding,
-      transparent: settings.transparent,
-      backgroundColor: settings.backgroundColor,
-      includeGrid: settings.includeGrid,
-      selectionOnly: settings.selectionOnly,
-      selection,
-      textAsPaths: settings.textAsPaths,
-    })
+    void exportSvg(doc, svgOptions(settings, selection))
       .then((svg) => {
         if (cancelled) return;
         const size = svgDimensions(svg);
@@ -73,16 +75,7 @@ export function ExportImageDialog({
     try {
       const safeName = documentName.replace(/[^\w.-]+/g, "_") || "diagram";
       if (settings.format === "svg") {
-        const svg = await exportSvg(doc, {
-          scale: settings.scale,
-          padding: settings.padding,
-          transparent: settings.transparent,
-          backgroundColor: settings.backgroundColor,
-          includeGrid: settings.includeGrid,
-          selectionOnly: settings.selectionOnly,
-          selection,
-          textAsPaths: settings.textAsPaths,
-        });
+        const svg = await exportSvg(doc, svgOptions(settings, selection));
         downloadText(`${safeName}.svg`, svg, "image/svg+xml");
       } else {
         const url = await exportPng(

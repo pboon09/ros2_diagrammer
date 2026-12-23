@@ -32,12 +32,11 @@ export const elementActions = (
     set((s) => {
       const dead = new Set(ids);
       for (const n of s.doc.nodes) if (n.packageId && dead.has(n.packageId)) dead.add(n.id);
-      const orphanedNodes = s.doc.nodes;
       return {
         doc: touch({
           ...s.doc,
           packages: s.doc.packages.filter((p) => !dead.has(p.id)),
-          nodes: orphanedNodes.filter((n) => !dead.has(n.id)),
+          nodes: s.doc.nodes.filter((n) => !dead.has(n.id)),
           endpoints: s.doc.endpoints.filter(
             (e) => !dead.has(e.id) && !dead.has(e.nodeId),
           ),

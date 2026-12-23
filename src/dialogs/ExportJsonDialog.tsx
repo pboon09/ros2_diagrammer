@@ -4,6 +4,10 @@ import type { DiagramDocument } from "../model/types.js";
 import { exportDocumentJson, summariseJsonExport } from "../export/io.js";
 import { Modal } from "../components/primitives.tsx";
 
+const MB_THRESHOLD = 1_000_000;
+const MIB = 1_048_576;
+const LARGE_EXPORT_BYTES = 5_000_000;
+
 export function ExportJsonDialog({
   doc,
   onClose,
@@ -20,8 +24,8 @@ export function ExportJsonDialog({
   }, [doc]);
 
   const kb = (bytes: number) =>
-    bytes > 1_000_000
-      ? `${(bytes / 1_048_576).toFixed(1)} MB`
+    bytes > MB_THRESHOLD
+      ? `${(bytes / MIB).toFixed(1)} MB`
       : `${Math.round(bytes / 1024)} KB`;
 
   return (
@@ -35,7 +39,7 @@ export function ExportJsonDialog({
               kb(summary.bytesWithImages),
             )}
           </p>
-          {summary.bytesWithImages > 5_000_000 && (
+          {summary.bytesWithImages > LARGE_EXPORT_BYTES && (
             <p style={{ color: "var(--warning)", marginBottom: 8 }}>
               {strings.exportJson.large}
             </p>

@@ -1,3 +1,5 @@
+import { blobToDataUrl } from "../download.js";
+
 export const FONT_UI = "system-ui, -apple-system, 'Segoe UI', 'Noto Sans', Ubuntu, Arial, sans-serif";
 export const FONT_MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace";
 
@@ -13,12 +15,7 @@ export async function dataUrl(src: string): Promise<string | null> {
   if (src.startsWith("data:")) return src;
   try {
     const blob = await (await fetch(src)).blob();
-    return await new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(blob);
-    });
+    return await blobToDataUrl(blob);
   } catch {
     return null;
   }

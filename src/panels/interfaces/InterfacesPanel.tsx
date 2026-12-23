@@ -1,19 +1,20 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowsHorizontal as ArrowLeftRight, ChevronDown, ChevronRight, Email as Mail, Trash as Trash2, Flow as Workflow, Close as X } from "../../components/icons.tsx";
+import { ArrowsHorizontal, ChevronDown, ChevronRight, Close, Email, Flow, Trash } from "../../components/icons.tsx";
 import { strings } from "../../i18n/strings.js";
 import { useDocumentStore } from "../../store/documentStore.js";
 import type { ImportSummary } from "../../model/interfaceRegistry.js";
+import type { InterfaceKind } from "../../model/endpointKind.js";
 import {
   localPackageImpact,
   removeLocalPackage,
-  typeString,
+  entryKey,
   type InterfaceDatabase,
   type InterfaceEntry,
 } from "../../model/interfaceRegistry.js";
 import { IdlView } from "./IdlView.tsx";
 import { ImportInterfacesDialog } from "../../dialogs/ImportInterfacesDialog.tsx";
-import { Button, Segmented } from "../../components/primitives.tsx";
+import { Button, Segmented, toggleSet } from "../../components/primitives.tsx";
 import { useUiStore } from "../../store/uiStore.js";
 
 const INSERT_LABEL = {
@@ -21,8 +22,6 @@ const INSERT_LABEL = {
   srv: ["+ Service server", "+ Service client"],
   action: ["+ Action server", "+ Action client"],
 } as const;
-
-type Kind = "msg" | "srv" | "action";
 
 const ROW_HEIGHT = 30;
 
@@ -34,7 +33,7 @@ type Row =
 
 export const INTERFACE_DRAG_TYPE = "application/ros-interface";
 
-const KIND_ICON = { msg: Mail, srv: ArrowLeftRight, action: Workflow } as const;
+const KIND_ICON = { msg: Email, srv: ArrowsHorizontal, action: Flow } as const;
 
 export function InterfacesPanel({
   database,
@@ -43,8 +42,11 @@ export function InterfacesPanel({
   database: InterfaceDatabase | null;
   onImported: (summary: ImportSummary) => void;
 }) {
-  const [kind, setKind] = useState<Kind>("msg");
+  const [kind, setKind] = useState<InterfaceKind>("msg");
   const [importOpen, setImportOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<string | null>(null);
 
   const confirmRemovePackage = async (pkg: string) => {
     if (!database) return;
@@ -68,9 +70,6 @@ export function InterfacesPanel({
       shadowedPackages: [],
     });
   };
-  const [query, setQuery] = useState("");
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [selected, setSelected] = useState<string | null>(null);
 
   const endpoints = useDocumentStore((s) => s.doc.endpoints);
   const selection = useDocumentStore((s) => s.selection);
@@ -95,7 +94,7 @@ export function InterfacesPanel({
     const term = query.trim().toLowerCase();
     const inKind = database.entries.filter((e) => e.kind === kind);
     const matching = term
-      ? inKind.filter((e) => typeString(e).toLowerCase().includes(term))
+      ? inKind.filter((e) => entryKey(e).toLowerCase().includes(term))
       : inKind;
 
     const out: Row[] = [];
@@ -112,7 +111,7 @@ export function InterfacesPanel({
           clearable: true,
         });
         for (const entry of recentEntries) {
-          const key = typeString(entry);
+          const key = entryKey(entry);
           out.push({ t: "recent", id: `r-${key}`, entry, used: usedTypes.has(key) });
         }
       }
@@ -132,7 +131,7 @@ export function InterfacesPanel({
       out.push({ t: "header", id: `h-${pkg}`, pkg, count: entries.length, open });
       if (!open) continue;
       for (const entry of entries) {
-        const key = typeString(entry);
+        const key = entryKey(entry);
         out.push({ t: "entry", id: key, entry, used: usedTypes.has(key) });
       }
     }
@@ -153,8 +152,8 @@ export function InterfacesPanel({
 
   const insert = (entry: InterfaceEntry, role: "publisher" | "subscriber") => {
     if (!selectedNodeId) return;
-    addEndpoint(selectedNodeId, role, { interface: typeString(entry) });
-    pushRecent(typeString(entry));
+    addEndpoint(selectedNodeId, role, { interface: entryKey(entry) });
+    pushRecent(entryKey(entry));
   };
 
   const onDividerDown = useCallback(
@@ -187,7 +186,7 @@ export function InterfacesPanel({
       )}
 
       <div className="mb-2">
-        <Segmented<Kind>
+        <Segmented<InterfaceKind>
           value={kind}
           onChange={(next) => {
             setKind(next);
@@ -241,7 +240,7 @@ export function InterfacesPanel({
                         title={strings.panels.clearRecent}
                         onClick={() => useUiStore.getState().clearRecentInterfaces()}
                       >
-                        <X size={13} />
+                        <Close size={13} />
                       </button>
                     )}
                   </div>
@@ -256,14 +255,7 @@ export function InterfacesPanel({
                   <div key={row.id} className="iface-header" style={common}>
                     <button
                       className="menu-item"
-                      onClick={() =>
-                        setExpanded((current) => {
-                          const next = new Set(current);
-                          if (next.has(row.pkg)) next.delete(row.pkg);
-                          else next.add(row.pkg);
-                          return next;
-                        })
-                      }
+                      onClick={() => setExpanded((current) => toggleSet(current, row.pkg))}
                     >
                       {row.open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                       <span className="truncate">{row.pkg}</span>
@@ -279,14 +271,14 @@ export function InterfacesPanel({
                         title={strings.panels.removePackage}
                         onClick={() => void confirmRemovePackage(row.pkg)}
                       >
-                        <Trash2 size={13} />
+                        <Trash size={13} />
                       </button>
                     )}
                   </div>
                 );
               }
 
-              const full = typeString(row.entry);
+              const full = entryKey(row.entry);
               if (row.t === "recent") {
                 return (
                   <div key={row.id} style={{ ...common, display: "flex" }}>
@@ -315,7 +307,7 @@ export function InterfacesPanel({
                       title={strings.panels.removeRecent}
                       onClick={() => useUiStore.getState().removeRecentInterface(full)}
                     >
-                      <X size={13} />
+                      <Close size={13} />
                     </button>
                   </div>
                 );
@@ -370,8 +362,8 @@ export function InterfacesPanel({
         >
           {selectedEntry ? (
             <>
-              <div className="mono truncate" style={{ padding: "4px 2px" }} title={typeString(selectedEntry)}>
-                {typeString(selectedEntry)}
+              <div className="mono truncate" style={{ padding: "4px 2px" }} title={entryKey(selectedEntry)}>
+                {entryKey(selectedEntry)}
               </div>
               <IdlView
                 definition={selectedEntry.definition}

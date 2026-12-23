@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Checkmark, Warning as AlertTriangle, Info, ErrorIcon as XCircle } from "../components/icons.tsx";
+import { Checkmark, ErrorIcon, Info, Warning } from "../components/icons.tsx";
 import { Segmented } from "../components/primitives.tsx";
 import { strings } from "../i18n/strings.js";
 import { useUiStore } from "../store/uiStore.js";
@@ -9,8 +9,8 @@ import type { InterfaceDatabase } from "../model/interfaceRegistry.js";
 import { useDocumentStore } from "../store/documentStore.js";
 
 const severityIcon = {
-  error: XCircle,
-  warning: AlertTriangle,
+  error: ErrorIcon,
+  warning: Warning,
   info: Info,
 } as const;
 

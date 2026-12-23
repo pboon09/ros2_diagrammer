@@ -2,6 +2,18 @@ import { strings } from "../i18n/strings.js";
 import { ArrowRight, Moon, Sun } from "../components/icons.tsx";
 import { useTheme } from "../store/useTheme.js";
 
+export function SceneBackdrop() {
+  return (
+    <>
+      <div className="scene" aria-hidden>
+        <span className="scene-glow scene-glow-1" />
+        <span className="scene-glow scene-glow-2" />
+      </div>
+      <div className="landing-grid" />
+    </>
+  );
+}
+
 export function LandingView({
   onOpenEditor,
   onOpenPrivacy,
@@ -14,11 +26,7 @@ export function LandingView({
 
   return (
     <div className="landing">
-      <div className="scene" aria-hidden>
-        <span className="scene-glow scene-glow-1" />
-        <span className="scene-glow scene-glow-2" />
-      </div>
-      <div className="landing-grid" />
+      <SceneBackdrop />
 
       <div className="landing-inner">
         <header className="landing-header">

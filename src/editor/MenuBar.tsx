@@ -54,8 +54,9 @@ import {
 } from "../components/icons.tsx";
 import { useUiStore } from "../store/uiStore.js";
 import { useTheme } from "../store/useTheme.js";
+import type { SaveState } from "../store/document/types.js";
 
-export interface MenuBarProps {
+interface MenuBarProps {
   commands: Commands;
   exportDisabled: boolean;
   onHome: () => void;
@@ -143,6 +144,112 @@ function Menu({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const Sep = () => <M.Separator className="menu-sep" />;
+
+function SaveMenu({
+  saveState,
+  saveError,
+  saveLabel,
+  trouble,
+  exportDisabled,
+  onExportJson,
+  onOpenBackup,
+  onVersions,
+  onNewDocument,
+  onDeleteEverything,
+}: {
+  saveState: SaveState;
+  saveError: string | null;
+  saveLabel: string;
+  trouble: boolean;
+  exportDisabled: boolean;
+  onExportJson: () => void;
+  onOpenBackup: () => void;
+  onVersions: () => void;
+  onNewDocument: () => void;
+  onDeleteEverything: () => void;
+}) {
+  return (
+    <D.Root>
+      <D.Trigger asChild>
+        <button
+          type="button"
+          data-tour="save"
+          className={`save-state${saveState === "saving" ? " is-saving" : trouble ? " is-failed" : ""}`}
+          title="Where is my work saved?"
+        >
+          {saveLabel}
+        </button>
+      </D.Trigger>
+      <D.Portal>
+        <D.Content className="menu save-menu" align="end" sideOffset={6}>
+          {trouble && saveError && (
+            <>
+              <div className="save-menu-text is-alert">
+                <strong>{saveLabel}</strong>
+                <p>{saveError}</p>
+              </div>
+              {saveState === "conflict" && (
+                <>
+                  <D.Item className="menu-item" onSelect={() => void loadStoredVersion()}>
+                    Use the other tab's version
+                  </D.Item>
+                  <D.Item className="menu-item" onSelect={() => void keepThisVersion()}>
+                    Keep this tab's version
+                  </D.Item>
+                </>
+              )}
+              <D.Separator className="menu-sep" />
+            </>
+          )}
+          <div className="save-menu-text">
+            <strong>Saved in this browser</strong>
+            <p>
+              Every change saves automatically on this computer, in this browser. Reloading or closing the tab keeps
+              it.
+            </p>
+            <p>
+              It is lost if you clear site data, use private browsing, or switch browser or computer. Download a
+              .json copy to keep a backup or move your work.
+            </p>
+          </div>
+          <D.Separator className="menu-sep" />
+          <D.Item className="menu-item" disabled={exportDisabled} onSelect={onExportJson}>
+            <span className="menu-icon">
+              <FileJson />
+            </span>
+            Download .json backup
+            <span className="menu-shortcut">{mod("S")}</span>
+          </D.Item>
+          <D.Item className="menu-item" onSelect={onOpenBackup}>
+            <span className="menu-icon">
+              <DocumentImport />
+            </span>
+            Open a .json backup…
+          </D.Item>
+          <D.Item className="menu-item" onSelect={onVersions}>
+            <span className="menu-icon">
+              <Time />
+            </span>
+            Earlier versions…
+          </D.Item>
+          <D.Separator className="menu-sep" />
+          <D.Item className="menu-item is-danger" onSelect={onNewDocument}>
+            <span className="menu-icon">
+              <DocumentAdd />
+            </span>
+            Clear and start a new diagram…
+          </D.Item>
+          <D.Item className="menu-item is-danger" onSelect={onDeleteEverything}>
+            <span className="menu-icon">
+              <Trash />
+            </span>
+            Delete everything in this browser…
+          </D.Item>
+        </D.Content>
+      </D.Portal>
+    </D.Root>
+  );
+}
 
 export function MenuBar(props: MenuBarProps) {
   const { commands: c } = props;
@@ -341,85 +448,18 @@ export function MenuBar(props: MenuBarProps) {
       />
 
       <div className="menubar-doc">
-        <D.Root>
-          <D.Trigger asChild>
-            <button
-              type="button"
-              data-tour="save"
-              className={`save-state${saveState === "saving" ? " is-saving" : trouble ? " is-failed" : ""}`}
-              title="Where is my work saved?"
-            >
-              {saveLabel}
-            </button>
-          </D.Trigger>
-          <D.Portal>
-            <D.Content className="menu save-menu" align="end" sideOffset={6}>
-              {trouble && saveError && (
-                <>
-                  <div className="save-menu-text is-alert">
-                    <strong>{saveLabel}</strong>
-                    <p>{saveError}</p>
-                  </div>
-                  {saveState === "conflict" && (
-                    <>
-                      <D.Item className="menu-item" onSelect={() => void loadStoredVersion()}>
-                        Use the other tab's version
-                      </D.Item>
-                      <D.Item className="menu-item" onSelect={() => void keepThisVersion()}>
-                        Keep this tab's version
-                      </D.Item>
-                    </>
-                  )}
-                  <D.Separator className="menu-sep" />
-                </>
-              )}
-              <div className="save-menu-text">
-                <strong>Saved in this browser</strong>
-                <p>
-                  Every change saves automatically on this computer, in this browser. Reloading or closing the tab keeps
-                  it.
-                </p>
-                <p>
-                  It is lost if you clear site data, use private browsing, or switch browser or computer. Download a
-                  .json copy to keep a backup or move your work.
-                </p>
-              </div>
-              <D.Separator className="menu-sep" />
-              <D.Item className="menu-item" disabled={props.exportDisabled} onSelect={props.onExportJson}>
-                <span className="menu-icon">
-                  <FileJson />
-                </span>
-                Download .json backup
-                <span className="menu-shortcut">{mod("S")}</span>
-              </D.Item>
-              <D.Item className="menu-item" onSelect={() => fileInput.current?.click()}>
-                <span className="menu-icon">
-                  <DocumentImport />
-                </span>
-                Open a .json backup…
-              </D.Item>
-              <D.Item className="menu-item" onSelect={props.onVersions}>
-                <span className="menu-icon">
-                  <Time />
-                </span>
-                Earlier versions…
-              </D.Item>
-              <D.Separator className="menu-sep" />
-              <D.Item className="menu-item is-danger" onSelect={props.onNewDocument}>
-                <span className="menu-icon">
-                  <DocumentAdd />
-                </span>
-                Clear and start a new diagram…
-              </D.Item>
-              <D.Item className="menu-item is-danger" onSelect={props.onDeleteEverything}>
-                <span className="menu-icon">
-                  <Trash />
-                </span>
-                Delete everything in this browser…
-              </D.Item>
-            </D.Content>
-          </D.Portal>
-        </D.Root>
+        <SaveMenu
+          saveState={saveState}
+          saveError={saveError}
+          saveLabel={saveLabel}
+          trouble={trouble}
+          exportDisabled={props.exportDisabled}
+          onExportJson={props.onExportJson}
+          onOpenBackup={() => fileInput.current?.click()}
+          onVersions={props.onVersions}
+          onNewDocument={props.onNewDocument}
+          onDeleteEverything={props.onDeleteEverything}
+        />
         {saveState === "failed" && (
           <button className="btn btn-sm" onClick={() => void saveNow()}>
             {strings.editor.retry}

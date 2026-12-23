@@ -244,10 +244,10 @@ export function doneBadge(ctx: CanvasRenderingContext2D, k: Tech, x: number, y: 
   ctx.restore();
 }
 
-export function corners(ctx: CanvasRenderingContext2D, k: Tech, x: number, y: number, w: number, h: number, len = 8) {
+export function corners(ctx: CanvasRenderingContext2D, k: Tech, x: number, y: number, w: number, h: number, len = 8, color = k.subtle, width = 1.2) {
   ctx.save();
-  ctx.strokeStyle = k.subtle;
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
   ctx.beginPath();
   for (const [cx, cy, dx, dy] of [
     [x, y, 1, 1],

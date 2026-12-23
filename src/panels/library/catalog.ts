@@ -13,7 +13,7 @@ import { transaction, useDocumentStore } from "../../store/documentStore.js";
 
 export const LIBRARY_DRAG_TYPE = "application/ros-library";
 
-export type LibrarySection = "structure" | "hardware" | "files";
+type LibrarySection = "structure" | "hardware" | "files";
 
 export const LIBRARY_SECTIONS: { id: LibrarySection; label: string }[] = [
   { id: "structure", label: "Structure" },

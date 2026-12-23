@@ -5,8 +5,6 @@ export interface MergeOptions {
   newId: (prefix: string) => string;
 }
 
-const ROS_TOKEN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
-
 export function deduplicateName(name: string, taken: ReadonlySet<string>): string {
   if (!taken.has(name)) return name;
   const base = name.replace(/_(\d+)$/, "");
@@ -127,5 +125,3 @@ export function mergeDocuments(
     },
   };
 }
-
-export const isValidRosToken = (token: string) => ROS_TOKEN.test(token);

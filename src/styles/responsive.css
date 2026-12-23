@@ -60,7 +60,6 @@
 }
 
 .is-exporting .react-flow__node.selected .node-card,
-.is-exporting .react-flow__node.selected .typed-shape,
 .is-exporting .react-flow__node.selected .annotation-box {
   outline: none;
 }

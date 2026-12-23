@@ -1,9 +1,10 @@
 import type { DiagramDocument, Vec2 } from "../model/types.js";
 import { transaction, useDocumentStore } from "../store/documentStore.js";
 import { useUiStore } from "../store/uiStore.js";
+import { NODE_CARD_FALLBACK_HEIGHT } from "../canvas/canvasConfig.js";
 
 export type AlignMode = "left" | "center" | "right" | "top" | "middle" | "bottom";
-export type DistributeAxis = "horizontal" | "vertical";
+type DistributeAxis = "horizontal" | "vertical";
 
 interface Unit {
   box: { x: number; y: number; width: number; height: number };
@@ -17,7 +18,7 @@ function positionOf(doc: DiagramDocument, id: string): Vec2 | null {
 
 function modelSize(doc: DiagramDocument, id: string): { width: number; height: number } {
   const node = doc.nodes.find((n) => n.id === id);
-  if (node) return { width: node.visual.width, height: 120 };
+  if (node) return { width: node.visual.width, height: NODE_CARD_FALLBACK_HEIGHT };
   const other = [...doc.devices, ...doc.files, ...doc.annotations].find((e) => e.id === id);
   return other ? other.visual.size : { width: 0, height: 0 };
 }

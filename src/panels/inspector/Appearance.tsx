@@ -1,10 +1,10 @@
-import { TextAlignCenter as AlignCenter, TextAlignLeft as AlignLeft, TextAlignRight as AlignRight, TextBold as Bold, TextMiddle as AlignVerticalJustifyCenter, TextBottom as AlignVerticalJustifyEnd, TextTop as AlignVerticalJustifyStart, TextItalic as Italic, TextUnderline as Underline } from "../../components/icons.tsx";
+import { TextAlignCenter, TextAlignLeft, TextAlignRight, TextBold, TextBottom, TextItalic, TextMiddle, TextTop, TextUnderline } from "../../components/icons.tsx";
 import type { ComponentType } from "react";
 import { strings } from "../../i18n/strings.js";
 import { ColorPicker } from "../../components/ColorPicker.tsx";
 import { PropRow } from "../../components/primitives.tsx";
 
-export type LineStyle = "solid" | "dashed" | "dotted";
+type LineStyle = "solid" | "dashed" | "dotted";
 
 const lineIcon = (dash: string) =>
   function LineIcon({ size = 16 }: { size?: number }) {
@@ -58,7 +58,7 @@ export function IconGroup<T extends string>({
   );
 }
 
-export function IconToggles({
+function IconToggles({
   options,
   label,
 }: {
@@ -85,15 +85,15 @@ export function IconToggles({
 }
 
 export const HORIZONTAL_OPTIONS = [
-  { value: "left" as const, icon: AlignLeft, label: strings.editor.alignLeft },
-  { value: "center" as const, icon: AlignCenter, label: strings.editor.alignCentre },
-  { value: "right" as const, icon: AlignRight, label: strings.editor.alignRight },
+  { value: "left" as const, icon: TextAlignLeft, label: strings.editor.alignLeft },
+  { value: "center" as const, icon: TextAlignCenter, label: strings.editor.alignCentre },
+  { value: "right" as const, icon: TextAlignRight, label: strings.editor.alignRight },
 ];
 
 export const VERTICAL_OPTIONS = [
-  { value: "top" as const, icon: AlignVerticalJustifyStart, label: strings.editor.alignTop },
-  { value: "middle" as const, icon: AlignVerticalJustifyCenter, label: strings.editor.alignMiddle },
-  { value: "bottom" as const, icon: AlignVerticalJustifyEnd, label: strings.editor.alignBottom },
+  { value: "top" as const, icon: TextTop, label: strings.editor.alignTop },
+  { value: "middle" as const, icon: TextMiddle, label: strings.editor.alignMiddle },
+  { value: "bottom" as const, icon: TextBottom, label: strings.editor.alignBottom },
 ];
 
 export function TextStyleToolbar({
@@ -115,11 +115,11 @@ export function TextStyleToolbar({
     <IconToggles
       label={strings.panels.textStyle}
       options={[
-        { id: "b", icon: Bold, label: "Bold", active: bold, onToggle: onToggleBold },
-        { id: "i", icon: Italic, label: "Italic", active: italic, onToggle: onToggleItalic },
+        { id: "b", icon: TextBold, label: "Bold", active: bold, onToggle: onToggleBold },
+        { id: "i", icon: TextItalic, label: "Italic", active: italic, onToggle: onToggleItalic },
         {
           id: "u",
-          icon: Underline,
+          icon: TextUnderline,
           label: "Underline",
           active: underline,
           onToggle: onToggleUnderline,
@@ -161,60 +161,6 @@ export const ARROW_OPTIONS = [
   { value: "open" as const, icon: arrowIcon("open"), label: "Open arrowhead" },
   { value: "filled" as const, icon: arrowIcon("filled"), label: "Filled arrowhead" },
 ];
-
-export function TextControls({
-  fontSize,
-  onFontSize,
-  color,
-  onColor,
-  horizontal,
-  onHorizontal,
-  vertical,
-  onVertical,
-}: {
-  fontSize: number;
-  onFontSize: (next: number) => void;
-  color: string;
-  onColor: (next: string) => void;
-  horizontal: "left" | "center" | "right";
-  onHorizontal: (next: "left" | "center" | "right") => void;
-  vertical: "top" | "middle" | "bottom";
-  onVertical: (next: "top" | "middle" | "bottom") => void;
-}) {
-  return (
-    <>
-      <PropRow label={strings.panels.fontSize}>
-        <input
-          className="field"
-          type="number"
-          min={8}
-          max={72}
-          step={1}
-          aria-label={strings.panels.fontSize}
-          value={fontSize}
-          onChange={(event) => onFontSize(Number(event.target.value) || 13)}
-        />
-      </PropRow>
-      <PropRow label="Colour">
-        <ColorPicker value={color} onChange={onColor} />
-      </PropRow>
-      <PropRow label={strings.panels.align}>
-        <IconGroup<"left" | "center" | "right">
-          label={strings.panels.align}
-          value={horizontal}
-          onChange={onHorizontal}
-          options={HORIZONTAL_OPTIONS}
-        />
-        <IconGroup<"top" | "middle" | "bottom">
-          label={strings.panels.align}
-          value={vertical}
-          onChange={onVertical}
-          options={VERTICAL_OPTIONS}
-        />
-      </PropRow>
-    </>
-  );
-}
 
 export function AppearanceSection({
   color,

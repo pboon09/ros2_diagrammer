@@ -1,7 +1,7 @@
 import { clamp, easeInOut, easeOut, lerp, mulberry32, phase } from "./draw.ts";
 import { easeOutBack } from "./fx.ts";
 import { doneBadge, outline, ring, tech, type Tech } from "./tech.ts";
-import type { Frame, Scene } from "./types.ts";
+import { HEIGHT, WIDTH, type Frame, type Scene } from "./types.ts";
 
 const DURATION = 4.4;
 const TSTOP = 3.55;
@@ -524,7 +524,7 @@ function create(): Frame {
     yoff = Math.sin(t * 23) * 0.18 * vn;
 
     ctx.fillStyle = k.bg;
-    ctx.fillRect(0, 0, 560, 260);
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
     ctx.lineCap = "butt";
     ctx.lineWidth = 1;

@@ -1,7 +1,7 @@
 import { clamp, easeInOut, easeOut, lerp, phase } from "./draw.ts";
 import { easeOutBack } from "./fx.ts";
 import { backdrop, doneBadge, ground, joint, link, outline, ring, target, tech, tfAxes, type Tech } from "./tech.ts";
-import type { Frame, Scene } from "./types.ts";
+import { HEIGHT, WIDTH, type Frame, type Scene } from "./types.ts";
 
 const GROUND = 206;
 const DOG_X = 200;
@@ -18,6 +18,7 @@ const BODY_Y = 47;
 const DURATION = 4.6;
 const STOP_START = 3.35;
 const STOP_END = 3.95;
+const T_BADGE = 4.0;
 
 interface Jump {
   j0: number;
@@ -211,7 +212,7 @@ function create(): Frame {
     ctx.lineWidth = 1;
     ctx.setLineDash([2, 4]);
     ctx.beginPath();
-    for (let x = 0; x <= 560; x += 8) {
+    for (let x = 0; x <= WIDTH; x += 8) {
       const w = x + s * 0.4;
       const y = 150 + Math.sin(w * 0.012) * 9 + Math.sin(w * 0.031 + 1) * 4;
       if (x === 0) ctx.moveTo(x, y);
@@ -221,8 +222,8 @@ function create(): Frame {
     ctx.setLineDash([]);
 
     ctx.fillStyle = k.bg;
-    ctx.fillRect(0, GROUND + 1, 560, 260 - GROUND);
-    ground(ctx, k, GROUND, 0, 560, s);
+    ctx.fillRect(0, GROUND + 1, WIDTH, HEIGHT - GROUND);
+    ground(ctx, k, GROUND, 0, WIDTH, s);
     ctx.strokeStyle = k.subtle;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -232,7 +233,7 @@ function create(): Frame {
       ctx.lineTo(x, GROUND + (i % 5 === 0 ? 32 : 25));
     }
     ctx.moveTo(0, GROUND + 18.5);
-    ctx.lineTo(560, GROUND + 18.5);
+    ctx.lineTo(WIDTH, GROUND + 18.5);
     ctx.stroke();
 
     const boxes: Box[] = JUMPS.map((j, i) => {
@@ -476,8 +477,8 @@ function create(): Frame {
 
     ring(ctx, tx, GROUND - 14, (t - 3.95) / 0.6, 30, k.accent);
     ring(ctx, tx, GROUND - 14, (t - 4.2) / 0.6, 30, k.accent);
-    const badge = easeOutBack(phase(t, 4.0, 4.3));
-    if (t > 4.0) doneBadge(ctx, k, bx + 8, by - 46, badge);
+    const badge = easeOutBack(phase(t, T_BADGE, 4.3));
+    if (t > T_BADGE) doneBadge(ctx, k, bx + 8, by - 46, badge);
   };
 }
 

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Eyedropper as Pipette } from "./icons.tsx";
+import { Eyedropper } from "./icons.tsx";
 import { strings } from "../i18n/strings.js";
 import { Segmented } from "./primitives.tsx";
 
-export const TOKENS = [
+const TOKENS = [
   "text",
   "text-muted",
   "border-strong",
@@ -17,15 +17,17 @@ export const TOKENS = [
 const RECENT_KEY = "ros2diagrammer.recentColors";
 const RECENT_LIMIT = 8;
 
-export const isToken = (value: string) => value.startsWith("token:");
+const TOKEN_PREFIX = "token:";
+
+const isToken = (value: string) => value.startsWith(TOKEN_PREFIX);
 
 export const cssColor = (value: string) =>
-  isToken(value) ? `var(--${value.slice(6)})` : value;
+  isToken(value) ? `var(--${value.slice(TOKEN_PREFIX.length)})` : value;
 
 export const resolvedColor = (value: string) =>
   isToken(value)
     ? getComputedStyle(document.documentElement)
-        .getPropertyValue(`--${value.slice(6)}`)
+        .getPropertyValue(`--${value.slice(TOKEN_PREFIX.length)}`)
         .trim() || "#000000"
     : value;
 
@@ -180,7 +182,7 @@ export function ColorPicker({
                         .catch(() => undefined);
                     }}
                   >
-                    <Pipette size={15} />
+                    <Eyedropper size={15} />
                   </button>
                 )}
               </div>

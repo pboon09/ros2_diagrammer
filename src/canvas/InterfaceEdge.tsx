@@ -11,11 +11,11 @@ import type { LineLayout, Vec2 } from "../model/types.js";
 import { useDocumentStore } from "../store/documentStore.js";
 import { useUiStore } from "../store/uiStore.js";
 import { midpointOf, toPath } from "./orthogonal.js";
-import { compress } from "./interfaceRouter.js";
-import { routeLinks, type Box, type Link, type LinkEnd, type Routing } from "./interfaceRouter.js";
+import { compress, routeLinks, type Box, type Link, type LinkEnd, type Routing } from "./interfaceRouter.js";
 import { useRowOffsets } from "./rowOffsets.js";
+import { trackPointer } from "./usePaneInteractions.js";
 
-export type PieceEnd = { kind: "row"; endpointId: string; nodeId: string } | { kind: "junction"; id: string };
+type PieceEnd = { kind: "row"; endpointId: string; nodeId: string } | { kind: "junction"; id: string };
 
 export interface InterfaceEdgeData extends Record<string, unknown> {
   from: PieceEnd;
@@ -31,6 +31,9 @@ export interface InterfaceEdgeData extends Record<string, unknown> {
 const OBSTACLE_TYPES = new Set(["rosNode", "device", "file"]);
 const HEADER_FALLBACK = 24;
 const STUB = 18;
+const MIN_END_HANDLE_LENGTH = 28;
+const MIN_MID_HANDLE_LENGTH = 12;
+const FLIP_BUTTON_OFFSET = 14;
 const EMPTY_LAYOUT: LineLayout = { sides: {}, routes: {} };
 
 const lastSides = new Map<string, "left" | "right">();
@@ -210,7 +213,7 @@ function InterfaceEdgeImpl(props: EdgeProps) {
       const horizontal = Math.abs(a.y - b.y) < 0.5;
       if ((k === 0 && !fromRow) || (k === lastSegment && !toRow)) continue;
       if (atEnd && !horizontal) continue;
-      if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < (atEnd ? 28 : 12)) continue;
+      if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < (atEnd ? MIN_END_HANDLE_LENGTH : MIN_MID_HANDLE_LENGTH)) continue;
       segments.push({ index: k, axis: horizontal ? "y" : "x", mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } });
     }
   }
@@ -243,8 +246,6 @@ function InterfaceEdgeImpl(props: EdgeProps) {
     };
     const move = (e: PointerEvent) => setDrag({ index, axis, value: valueAt(e) });
     const up = (e: PointerEvent) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
       const next = moved(base, { index, axis, value: valueAt(e) });
       setDrag(null);
       const route = next.slice(1, -1).map((p) => ({ x: p.x - anchor.x, y: p.y - anchor.y }));
@@ -259,8 +260,7 @@ function InterfaceEdgeImpl(props: EdgeProps) {
         };
       });
     };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    trackPointer(move, up);
   };
 
   const flipSide = (end: PieceEnd, at: Vec2, next: Vec2) => {
@@ -339,7 +339,7 @@ function InterfaceEdgeImpl(props: EdgeProps) {
                   flipSide(end, at, next);
                 }}
                 style={{
-                  transform: `translate(-50%, -50%) translate(${at.x + (next.x > at.x ? -14 : 14)}px, ${at.y}px)`,
+                  transform: `translate(-50%, -50%) translate(${at.x + (next.x > at.x ? -FLIP_BUTTON_OFFSET : FLIP_BUTTON_OFFSET)}px, ${at.y}px)`,
                   color: data.color,
                 }}
               >
