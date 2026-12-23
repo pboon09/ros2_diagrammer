@@ -6,7 +6,6 @@ export interface ExportSettings {
   includeGrid: boolean;
   selectionOnly: boolean;
   padding: number;
-  textAsPaths: boolean;
 }
 
 const EXPORT_KEY = "ros2diagrammer.exportSettings";
@@ -19,7 +18,6 @@ const defaultExportSettings: ExportSettings = {
   includeGrid: false,
   selectionOnly: false,
   padding: 24,
-  textAsPaths: false,
 };
 
 export function readExportSettings(): ExportSettings {

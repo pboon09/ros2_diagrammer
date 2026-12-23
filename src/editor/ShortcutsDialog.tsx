@@ -14,7 +14,7 @@ const SHORTCUTS: [string, string][] = [
   ["Delete", "Del / Backspace"],
   ["Group / ungroup", `${mod("G")} / ${modShift("G")}`],
   ["Lock / unlock", "L"],
-  ["Nudge selection", "Arrow keys (Shift ×10)"],
+  ["Nudge selection", "Arrow keys (Shift ×4)"],
   ["Pan", "Space + drag, or middle mouse"],
   ["Zoom in / out / actual size", `+ / − / ${mod("0")}`],
   ["Fit diagram / selection", "Shift+1 / Shift+2"],

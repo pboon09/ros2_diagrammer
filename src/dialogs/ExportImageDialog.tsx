@@ -16,7 +16,6 @@ const svgOptions = (settings: ExportSettings, selection: string[]) => ({
   includeGrid: settings.includeGrid,
   selectionOnly: settings.selectionOnly,
   selection,
-  textAsPaths: settings.textAsPaths,
 });
 
 export function ExportImageDialog({
@@ -179,17 +178,6 @@ export function ExportImageDialog({
         />
         {strings.exportImage.selectionOnly}
       </label>
-
-      {settings.format === "svg" && (
-        <label className="flex items-center gap-2 mb-2">
-          <input
-            type="checkbox"
-            checked={settings.textAsPaths}
-            onChange={(event) => patch({ textAsPaths: event.target.checked })}
-          />
-          {strings.exportImage.textAsPaths}
-        </label>
-      )}
 
       <label className="block mb-2">
         <span className="panel-heading">{strings.exportImage.padding}</span>

@@ -146,7 +146,7 @@ export function useNodeDrag(
       }
       moveElements(moves);
     },
-    [moveElements],
+    [moveElements, derivedNodes, setNodes],
   );
 
   return { onNodeDragStart, onNodeDrag, onNodeDragStop };

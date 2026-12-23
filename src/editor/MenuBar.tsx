@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { DropdownMenu as D, Menubar as M } from "radix-ui";
 import { startWalkthrough } from "./walkthrough.js";
 import { strings } from "../i18n/strings.js";
@@ -262,7 +263,18 @@ export function MenuBar(props: MenuBarProps) {
   const saveError = useDocumentStore((s) => s.saveError);
   const trouble = saveState === "failed" || saveState === "conflict" || saveState === "recovered";
   const restored = useDocumentStore((s) => s.restoredFromBrowser);
-  const ui = useUiStore();
+  const ui = useUiStore(
+    useShallow((s) => ({
+      autoEdgesEnabled: s.autoEdgesEnabled,
+      drawerOpen: s.drawerOpen,
+      highlightEnabled: s.highlightEnabled,
+      inspectorPinned: s.inspectorPinned,
+      showMinimap: s.showMinimap,
+      toggleAutoEdges: s.toggleAutoEdges,
+      toggleHighlight: s.toggleHighlight,
+      toggleMinimap: s.toggleMinimap,
+    })),
+  );
   const { choice, setChoice } = useTheme();
 
   const saveLabel =

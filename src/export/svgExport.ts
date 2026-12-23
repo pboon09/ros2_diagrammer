@@ -17,7 +17,6 @@ export interface SvgOptions {
   includeGrid: boolean;
   selectionOnly: boolean;
   selection: string[];
-  textAsPaths: boolean;
 }
 
 export async function exportSvg(doc: DiagramDocument, options: SvgOptions): Promise<string> {
@@ -82,13 +81,9 @@ export async function exportSvg(doc: DiagramDocument, options: SvgOptions): Prom
   const background = options.transparent
     ? ""
     : `<rect x="${minX}" y="${minY}" width="${width}" height="${height}"${paint("fill", resolvedColor(options.backgroundColor || "token:bg-canvas"))}/>`;
-  const note = options.textAsPaths
-    ? `<!-- text kept as <text>: converting to outlines needs a font parser, which this build does not bundle -->`
-    : "";
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width * scale)}" height="${Math.round(height * scale)}" viewBox="${minX} ${minY} ${width} ${height}">`,
-    note,
     `<defs><style>text{white-space:pre}</style>${[...defs.values()].join("")}</defs>`,
     background,
     grid,

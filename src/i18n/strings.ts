@@ -252,7 +252,6 @@ export const strings = {
     customScale: "Custom scale",
     background: "Background",
     includeGrid: "Include grid",
-    textAsPaths: "Convert text to paths",
     padding: "Padding (px)",
     output: "Output size:",
   },

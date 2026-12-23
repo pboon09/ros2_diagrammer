@@ -91,9 +91,15 @@ export function ImportInterfacesDialog({
         return;
       }
       const reader = (entry as FileSystemDirectoryEntry).createReader();
-      const children = await new Promise<FileSystemEntry[]>((resolve, reject) =>
-        reader.readEntries(resolve, reject),
-      );
+      // readEntries returns at most 100 entries per call, so read until it returns none
+      const children: FileSystemEntry[] = [];
+      for (;;) {
+        const batch = await new Promise<FileSystemEntry[]>((resolve, reject) =>
+          reader.readEntries(resolve, reject),
+        );
+        if (batch.length === 0) break;
+        children.push(...batch);
+      }
       for (const child of children) await walk(child, `${prefix}${entry.name}/`);
     };
     for (const root of roots) await walk(root, "");
