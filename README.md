@@ -17,19 +17,40 @@ Draw your robot's architecture before you write a line of it.
 
 A whiteboard that speaks ROS2. Drop in nodes, wire them up, and pick your topic
 types from the same 1,000-odd interfaces your workspace actually compiles
-against
+against.
 
 <p align="center">
   <a href="https://pboon09.github.io/ros2_diagrammer/">
     <img src="https://img.shields.io/badge/%E2%86%92%20Open%20ROS2%20Diagrammer-FD5E02?style=for-the-badge&labelColor=1C2026" alt="Open ROS2 Diagrammer">
   </a>
 </p>
+
+<p align="center">
+  <a href="https://youtu.be/UHsm5op6PIs"><img src="media/thumbnail.png" alt="Watch the 47 s demo on YouTube" width="720"></a>
+</p>
+
 ## What it can do
 
-- 🎨 **Draw like you would anywhere else** — nodes, arrows, frames, text, images, drag, resize, group, lock
-- 📚 **Real ROS2 types** — search a thousand-odd bundled interfaces, or import the ones from your own workspace, any distro
-- 🧩 **Nodes that know what they are** — publishers, subscribers, services and actions, each colour-coded
-- 🔧 **Sensors and files on the same canvas** — LiDARs, IMUs, motors, `map.yaml`, all wired in
-- ⚠️ **Caught before you build** — invalid ROS names and duplicates flagged as you type
-- 📤 **Export as PNG, SVG, JSON or Markdown** — figures for the report, JSON for a teammate, Markdown for an AI review
-- 🌙 **Light and dark**, because you will be doing this at 2am
+| Step | What you do | What you get |
+|---|---|---|
+| 🎨 **Draw** | Add nodes, packages, sensors, motors and files, then drag, group and lock them | Publishers, subscribers, services and actions, each with its own colour |
+| ⚠️ **Check** | Type topic names and message types | Real ROS2 Jazzy types, or your own imported ones. Bad names, duplicates, unknown types and QoS settings that block a message show up as you type |
+| 🔦 **Trace** | Click a topic | Every node that sends or receives it lights up, and arrows join rows that share a name |
+| 📦 **Ship** | Export | PNG or SVG for a report, JSON for a teammate, Markdown for an AI review, or a ROS2 workspace with packages and starter node code |
+
+## Run it locally
+
+Needs Node.js 22.
+
+```bash
+npm install
+npm run dev
+```
+
+`npm run build` checks the types and writes the site to `dist/`.
+
+## Contributors
+
+<a href="https://github.com/pboon09/ros2_diagrammer/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=pboon09/ros2_diagrammer" alt="Contributors">
+</a>
